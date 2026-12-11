@@ -1,0 +1,44 @@
+# 3PHUPFFM
+
+3PHUPFFM is a pretrained foundation model for unbalanced three-phase AC power
+flow on distribution feeders. Given a SMART-DS phase-terminal network pickle,
+it predicts complex terminal voltages and estimates the probability that the
+current-injection power flow converges.
+
+## Run the notebook
+
+From a fresh clone, use Python 3.11, 3.12, or 3.13. On macOS or Linux, run the
+following from the repository root.
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install './model[notebook]'
+python -m ipykernel install --sys-prefix --name 3phupffm --display-name 'Python (3PHUPFFM)'
+python -m notebook notebook/threephupffm.ipynb
+```
+
+Run all cells with the **Python (3PHUPFFM)** kernel. The notebook uses
+the [bundled checkpoint](model/checkpoints/3phupffm.pt) and starts with a small
+[SMART-DS feeder](networks/examples/p3rhs1_1247--p3rdt1205.pkl). Set
+`NETWORK_PKL` in the configuration cell to another bundled feeder or an
+absolute path to your own compatible pickle. Only open pickle files you trust.
+
+The snapshot returns voltage magnitude and angle by bus phase. Set
+`LOAD_SCALE` and `GENERATION_SCALE` to change the saved operating point.
+Set `RUN_YEARLY` to `True` for the optional hourly simulation on a synthetic
+load and generation profile.
+
+## Input format
+
+The loader expects a converted SMART-DS network with phase-indexed bus tables,
+line impedance matrices or sequence standard types, winding-level
+`trafo1ph` rows, source setpoints, and constant-PQ load and generation
+circuits. The examples in [networks/examples](networks/examples) are
+inference-ready table exports from the SMART-DS 2018 SFO P3R feeders supplied
+with this project. Each retains its source model URL. Regulator taps and
+capacitor states are held at their saved values. In-service Q(V) rules for
+supported inverters are applied during inference.
+
+See the [model documentation](model/README.md) for the Python API, model
+architecture, and evaluation results.

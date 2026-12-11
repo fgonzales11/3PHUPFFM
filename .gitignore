@@ -1,0 +1,12 @@
+.DS_Store
+.vscode/
+.venv/
+__pycache__/
+*.py[co]
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+/networks/*.pkl
+/corpus/

@@ -1,0 +1,14 @@
+/corpus*/
+/runs/
+/samples/
+/examples/
+/gridsfm/
+/tests/test_cache_invalidation.py
+/tests/test_ft.py
+/tests/test_opfdata.py
+/tests/test_pi_model.py
+/tests/test_pf_model.py
+/tests/test_smoke.py
+/tests/test_stress.py
+/checkpoints/*
+!/checkpoints/3phupffm.pt

@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "3PHUPFFM"
+dynamic = ["version"]
+description = "3PHUPFFM AC-unbalanced three-phase power flow inference package: pretrained neural surrogate for three-phase unbalanced power flow on heterogeneous distribution power grids."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = "MIT"
+authors = [
+    { name = "Frank M Gonzales", email = "frank@thtank.com" },
+]
+keywords = [
+    "ac-pf",
+    "unbalanced-power-flow",
+    "power-systems",
+    "graph-neural-networks",
+    "foundation-model",
+    "pytorch",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+    "torch>=2.6,<2.9",
+    "numpy>=2.0,<3",
+    "scipy>=1.10,<2",
+    "pandas>=2.2,<3",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=7,<9",
+]
+notebook = [
+    "matplotlib>=3.7,<4",
+    "notebook>=7,<8",
+]
+
+[project.urls]
+Homepage = "https://github.com/fgonzales11/3PHUPFFM"
+Documentation = "https://github.com/fgonzales11/3PHUPFFM/tree/main/model#readme"
+Issues = "https://github.com/fgonzales11/3PHUPFFM/issues"
+
+[tool.setuptools.dynamic]
+version = {attr = "threephupffm.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["threephupffm*"]
+exclude = ["examples*", "samples*", "checkpoints*", "tests*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
