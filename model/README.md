@@ -22,7 +22,7 @@ curves, and flags scenarios on which the power flow does not converge.
 ## Inference
 
 Follow the [notebook setup](../README.md#run-the-notebook) or install the
-package with `python -m pip install ./model` from the repository root.
+package with `python -m pip install .` from the repository root.
 
 ```python
 from threephupffm.inference import predict
@@ -36,6 +36,16 @@ out = predict(model, feeder, feeder.baseline_powers, feeder.baseline_source)
 voltage = out["V"]                    # complex terminal voltage in pu
 probability = out["p_converge"]        # estimated solver convergence probability
 bus_terminals = feeder.buses["bus_terminal"]  # -1 marks de-energized bus phases
+```
+
+The same checkpoint is published on Hugging Face at
+[thtank/3PHUPFFM](https://huggingface.co/thtank/3PHUPFFM). To load it from the
+Hub instead of the local file, install `huggingface_hub` and run:
+
+```python
+from huggingface_hub import hf_hub_download
+
+model, _ = ThreePhaseUPFFM.load(hf_hub_download("thtank/3PHUPFFM", "3phupffm.pt"))
 ```
 
 Injection powers are per circuit in pu with positive values for demand. For
