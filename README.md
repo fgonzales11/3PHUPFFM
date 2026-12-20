@@ -27,7 +27,7 @@ model, _ = ThreePhaseUPFFM.load(hf_hub_download("thtank/3PHUPFFM", "3phupffm.pt"
 See the [model documentation](model/README.md#inference) for running
 inference on a feeder.
 
-## Run the notebook
+## Run the notebooks
 
 From a fresh clone, use Python 3.11, 3.12, or 3.13. On macOS or Linux, run the
 following from the repository root.
@@ -37,12 +37,26 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install '.[notebook]'
 python -m ipykernel install --sys-prefix --name 3phupffm --display-name 'Python (3PHUPFFM)'
-python -m notebook notebook/threephupffm.ipynb
+python -m notebook notebook/getting_started.ipynb
 ```
 
-Run all cells with the **Python (3PHUPFFM)** kernel. The notebook uses
-the [bundled checkpoint](model/checkpoints/3phupffm.pt) and starts with a small
-[SMART-DS feeder](networks/examples/p3rhs1_1247--p3rdt1205.pkl). Set
+Run all cells with the **Python (3PHUPFFM)** kernel. Both notebooks use the
+[bundled checkpoint](model/checkpoints/3phupffm.pt).
+
+### Getting started
+
+[getting_started.ipynb](notebook/getting_started.ipynb) builds a small
+unbalanced feeder from scratch: a 12.47 kV trunk, single-phase laterals with
+split-phase service transformers, rooftop PV under volt-var control, and a
+480 V commercial load. It saves the feeder in the loader's table format, runs
+the model, checks the prediction against the exact power-flow solver, and
+sweeps the loading to show the convergence head. Use it as a template for
+converting your own network.
+
+### SMART-DS feeders
+
+[smartds.ipynb](notebook/smartds.ipynb) runs the model on a bundled
+[SMART-DS feeder](networks/examples/p3rhs0_1247--p3rdt999.pkl). Set
 `NETWORK_PKL` in the configuration cell to another bundled feeder or an
 absolute path to your own compatible pickle. Only open pickle files you trust.
 
