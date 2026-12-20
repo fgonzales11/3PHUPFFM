@@ -5,6 +5,28 @@ flow on distribution feeders. Given a SMART-DS phase-terminal network pickle,
 it predicts complex terminal voltages and estimates the probability that the
 current-injection power flow converges.
 
+The pretrained weights are also published on Hugging Face at
+[thtank/3PHUPFFM](https://huggingface.co/thtank/3PHUPFFM).
+
+## Use the model from Hugging Face
+
+Install the package from this repository together with `huggingface_hub`, then
+load the checkpoint from the Hub:
+
+```sh
+python -m pip install "3PHUPFFM @ git+https://github.com/fgonzales11/3PHUPFFM" huggingface_hub
+```
+
+```python
+from huggingface_hub import hf_hub_download
+from threephupffm.model import ThreePhaseUPFFM
+
+model, _ = ThreePhaseUPFFM.load(hf_hub_download("thtank/3PHUPFFM", "3phupffm.pt"))
+```
+
+See the [model documentation](model/README.md#inference) for running
+inference on a feeder.
+
 ## Run the notebook
 
 From a fresh clone, use Python 3.11, 3.12, or 3.13. On macOS or Linux, run the
@@ -13,7 +35,7 @@ following from the repository root.
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install './model[notebook]'
+python -m pip install '.[notebook]'
 python -m ipykernel install --sys-prefix --name 3phupffm --display-name 'Python (3PHUPFFM)'
 python -m notebook notebook/threephupffm.ipynb
 ```

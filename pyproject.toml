@@ -58,9 +58,10 @@ Issues = "https://github.com/fgonzales11/3PHUPFFM/issues"
 version = {attr = "threephupffm.__version__"}
 
 [tool.setuptools.packages.find]
+where = ["model"]
 include = ["threephupffm*"]
 exclude = ["examples*", "samples*", "checkpoints*", "tests*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["."]
+testpaths = ["model/tests"]
+pythonpath = ["model"]
