@@ -77,6 +77,8 @@ capacitor states are held at their saved values. In-service Q(V) rules for
 supported inverters are applied during inference.
 
 ## Citation
+
+```bibtex
 @unpublished{yang2026gridsfm,
   author   = {Yang, Weiwei and Britto Mattos Lima, Andrea and Spina, Thiago V. and Fowers, Spencer and Zhang, Baosen and White, Chris},
   title    = {GridSFM: A Foundation Model for AC Optimal Power Flow},
@@ -84,6 +86,7 @@ supported inverters are applied during inference.
   month    = {May},
   url      = {https://www.microsoft.com/en-us/research/publication/gridsfm-a-foundation-model-for-ac-optimal-power-flow/}
 }
+```
 
 See the [model documentation](model/README.md) for the Python API, model
 architecture, and evaluation results.
