@@ -10,3 +10,5 @@ build/
 dist/
 /networks/*.pkl
 /corpus/
+.claude
+.agents

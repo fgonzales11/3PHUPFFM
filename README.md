@@ -3,7 +3,9 @@
 3PHUPFFM is a pretrained foundation model for unbalanced three-phase AC power
 flow on distribution feeders. Given a SMART-DS phase-terminal network pickle,
 it predicts complex terminal voltages and estimates the probability that the
-current-injection power flow converges.
+current-injection power flow converges. It also predicts where voltage
+regulators and switched capacitor banks settle, and returns the operating
+point after these controls have acted.
 
 The pretrained weights are also published on Hugging Face at
 [thtank/3PHUPFFM](https://huggingface.co/thtank/3PHUPFFM).
@@ -50,8 +52,9 @@ unbalanced feeder from scratch: a 12.47 kV trunk, single-phase laterals with
 split-phase service transformers, rooftop PV under volt-var control, and a
 480 V commercial load. It saves the feeder in the loader's table format, runs
 the model, checks the prediction against the exact power-flow solver, and
-sweeps the loading to show the convergence head. Use it as a template for
-converting your own network.
+sweeps the loading to show the convergence head. A last section adds a voltage
+regulator and a switched capacitor bank and predicts their settled states. Use
+it as a template for converting your own network.
 
 ### SMART-DS feeders
 
@@ -62,6 +65,8 @@ absolute path to your own compatible pickle. Only open pickle files you trust.
 
 The snapshot returns voltage magnitude and angle by bus phase. Set
 `LOAD_SCALE` and `GENERATION_SCALE` to change the saved operating point.
+The next section lets the feeder's regulators and capacitor banks act and
+compares the predicted settled state with the exact control loop.
 Set `RUN_YEARLY` to `True` for the optional hourly simulation on a synthetic
 load and generation profile.
 
@@ -72,9 +77,26 @@ line impedance matrices or sequence standard types, winding-level
 `trafo1ph` rows, source setpoints, and constant-PQ load and generation
 circuits. The examples in [networks/examples](networks/examples) are
 inference-ready table exports from the SMART-DS 2018 SFO P3R feeders supplied
-with this project. Each retains its source model URL. Regulator taps and
-capacitor states are held at their saved values. In-service Q(V) rules for
-supported inverters are applied during inference.
+with this project. Each retains its source model URL. In-service Q(V) rules
+for supported inverters are applied during inference.
+
+Regulators and switched capacitor banks are read from the same tables:
+
+* A regulator is a `trafo1ph` transformer of two-winding single-phase units
+  with `tap_pos`, `tap_min`, `tap_max` and `tap_step_percent` on its tap-side
+  rows, and a `controller` record with the tap-side bus and phases, the voltage
+  band (`vm_lower_pu`, `vm_upper_pu`) and the mode (`phase`, `gang`,
+  `locked_forward` or `locked_reverse`). Regulators with line-drop
+  compensation are rejected.
+* A switched bank is a set of `asymmetric_shunt` rows with
+  `control_mode = "switched"`, `closed`, `max_q_mvar`, `v_threshold_on` and
+  `v_threshold_off`, and a `controller` record with the bank's rows and the bus
+  phases it measures.
+
+`predict` takes tap positions and bank states as an input and holds them, at
+their saved values by default. `predict_settled` lets the controls act. To
+export one of your own networks in this format, use
+`threephupffm.smartds.export_network`.
 
 ## Citation
 
