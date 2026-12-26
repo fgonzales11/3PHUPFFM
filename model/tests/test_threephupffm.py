@@ -234,3 +234,31 @@ def test_bundled_smartds_pickle_with_release_checkpoint():
     reference, _, converged, _ = cci_solve(feeder, v, feeder.baseline_powers)
     assert converged
     np.testing.assert_allclose(np.abs(v[feeder.monitored]), np.abs(reference[feeder.monitored]), atol=3e-5)
+
+
+def _release_checkpoint():
+    path = Path(__file__).resolve().parents[2] / "model/checkpoints/3phupffm.pt"
+    return torch.load(path, map_location="cpu", weights_only=True)
+
+
+def test_release_checkpoint_is_trained_on_the_control_inputs():
+    from threephupffm.data import N_CONTROL, NODE_DIM
+
+    weights = _release_checkpoint()["state_dict"]
+
+    assert weights["x_mean"].numel() == NODE_DIM
+    assert weights["node_in.0.weight"][:, -N_CONTROL:].abs().max() > 0
+
+
+def test_release_checkpoint_leaves_the_control_state_to_the_linearised_loop():
+    """Its trained control heads did not beat the loop on unseen feeders and were worse on the
+    held-out ones, so they are released at zero."""
+    weights = _release_checkpoint()["state_dict"]
+
+    for head in ("cap_head", "tap_head"):
+        assert not weights[f"{head}.2.weight"].any() and not weights[f"{head}.2.bias"].any()
+
+
+def test_release_checkpoint_holds_no_training_record():
+    """The training record names the training feeders, which are not public."""
+    assert set(_release_checkpoint()) == {"config", "state_dict"}

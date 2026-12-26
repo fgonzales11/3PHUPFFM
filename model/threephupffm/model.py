@@ -1,20 +1,27 @@
 """3PHUPFFM backbone: GridSFM's block recipe on a phase-terminal graph.
 
 Each block = per-graph linear global attention (reused from GridSFM) + edge-conditioned
-message passing over the admittance graph + per-node MLP, all pre-LN residual. Two heads:
-the correction delta to two Aitken-extrapolated CCI iterations (local phasor frame, per-scenario scale) and a
+message passing over the admittance graph + per-node MLP, all pre-LN residual. Heads:
+the correction delta to two Aitken-extrapolated CCI iterations (local phasor frame, per-scenario scale), a
 per-graph convergence logit (GridSFM's feasibility head; here: does the volt-var-controlled
-AC power flow solve).
+AC power flow solve), and the state the discrete controls settle in: a logit per switched
+capacitor bank (closed) and a signed tap move per regulator unit. Like the voltages, both
+are a prior plus a learned correction: the prior is what the exact control rules ask for
+on the base voltage (`Feeder.rule_on`), which is where zero-initialised heads start.
 """
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
 import torch
+import torch.nn.functional as F
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 
 from .data import EDGE_DIM, NODE_DIM
+
+TAP_REACH = 1       # the tap head moves the linearised loop's result by at most this many steps
+RULE_LOGIT = 3.0    # confidence (logit) in the state where the linearised control loop rests
 
 
 @dataclass
@@ -121,8 +128,12 @@ class ThreePhaseUPFFM(nn.Module):
         self.ln_out = nn.LayerNorm(d)
         self.volt_head = _mlp(d, d, 2)
         self.conv_head = _mlp(2 * d, d, 1)
-        nn.init.zeros_(self.volt_head[-1].weight)   # start exactly at the base (cci2 + Aitken)
-        nn.init.zeros_(self.volt_head[-1].bias)
+        self.cap_head = _mlp(d, d, 1)               # per switched bank: settles closed
+        self.tap_head = _mlp(d, d, 2 * TAP_REACH + 1)   # per regulator unit: steps off the loop's tap position
+        # Start exactly at the base (cci2 + Aitken) and at the control rules applied to it.
+        for head in (self.volt_head, self.cap_head, self.tap_head):
+            nn.init.zeros_(head[-1].weight)
+            nn.init.zeros_(head[-1].bias)
 
     def forward(self, b):
         h = self.encode(b)
@@ -133,7 +144,25 @@ class ThreePhaseUPFFM(nn.Module):
         e_im = s * (b["u_re"] * delta[:, 1] + b["u_im"] * delta[:, 0])
         mean, mx = graph_pool(h, b)
         logit = self.conv_head(torch.cat([mean, mx], -1)).squeeze(-1)
-        return {"delta": delta, "e_re": e_re, "e_im": e_im, "conv_logit": logit}
+        return {"delta": delta, "e_re": e_re, "e_im": e_im, "conv_logit": logit, **self.control(h, b)}
+
+    def control(self, h, b):
+        """Bank logits (mean embedding of the bank's measured terminals) and tap logits (the
+        unit's tap-side terminal; a gang shares the mean over its units) as corrections to
+        the state where the control loop rests on the linear network (`Feeder.rule_settle`
+        on the base voltage): closed/open per bank, and -1 / 0 / +1 step per unit."""
+        ok = b["cap_ok"].to(h.dtype).unsqueeze(-1)
+        bank = (h[b["cap_node"]] * ok).sum(1) / ok.sum(1).clamp_min(1)
+        unit, owner = h[b["reg_node"]], b["reg_owner"]
+        total = torch.zeros(b["reg_groups"], h.size(1), dtype=h.dtype, device=h.device).index_add_(0, owner, unit)
+        count = torch.zeros(b["reg_groups"], dtype=h.dtype, device=h.device).index_add_(0, owner, torch.ones_like(unit[:, 0]))
+        shared = (total / count.clamp_min(1).unsqueeze(-1))[owner]
+        unit = torch.where(b["reg_gang"].unsqueeze(-1), shared, unit)
+        prior = torch.where(b["cap_prior"], RULE_LOGIT, -RULE_LOGIT).to(h.dtype)
+        centre = F.one_hot(torch.tensor(TAP_REACH, device=h.device), 2 * TAP_REACH + 1).to(h.dtype) * RULE_LOGIT
+        logits = self.tap_head(unit) + centre
+        return {"cap_logit": prior + self.cap_head(bank).squeeze(-1), "tap_logits": logits,
+                "tap_move": b["reg_prior"] + (logits.argmax(-1) - TAP_REACH).to(h.dtype)}
 
     def encode(self, b):
         """Terminal embeddings shared by the prediction heads."""
@@ -160,5 +189,15 @@ class ThreePhaseUPFFM(nn.Module):
     def load(cls, path, device="cpu"):
         ck = torch.load(path, map_location=device, weights_only=True)  # tensors + plain dicts only
         model = cls(ModelConfig(**ck["config"])).to(device)
-        model.load_state_dict(ck["state_dict"])
+        weights, fresh = dict(ck["state_dict"]), model.state_dict()
+        old = weights["x_mean"].numel()
+        if old < NODE_DIM:       # weights from before the control features: those inputs get zero weight
+            for key in ("node_in.0.weight", "x_mean", "x_std"):
+                fresh[key][..., :old] = weights[key]
+                fresh[key][..., old:] = 1.0 if key == "x_std" else 0.0
+                weights[key] = fresh[key]
+        for key in fresh:        # ... and the control heads keep their zero start
+            if key.startswith(("cap_head", "tap_head")):
+                weights.setdefault(key, torch.zeros_like(fresh[key]) if key.split(".")[1] == "2" else fresh[key])
+        model.load_state_dict(weights)
         return model, ck

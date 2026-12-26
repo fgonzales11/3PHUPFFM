@@ -21,7 +21,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .data import collate, index, load_corpus, node_budget_batches, to_device
+from .data import N_CONTROL, collate, index, load_corpus, node_budget_batches, to_device
 from .model import ModelConfig, ThreePhaseUPFFM
 from .physics import kcl_residual
 
@@ -40,6 +40,9 @@ class TrainConfig:
     clip: float = 1.0
     w_phys: float = 0.1             # self-supervised KCL weight (mlpf default)
     w_conv: float = 0.1             # convergence-head BCE weight
+    w_cap: float = 0.2              # capacitor-bank head: BCE on the settled state
+    w_tap: float = 0.2              # regulator head: cross-entropy on the steps off the linearised loop
+    flip_weight: float = 2.5        # a bank that switches (pilot EDA: 20 %) or a unit the loop misses counts more
     sup_floor: float = 0.05         # normalised-MSE floor (~5x the median per-scenario |delta|^2)
     patience: int = 3               # early stopping on val supervised loss
     max_feeders: int = 0            # 0 = all training feeders (smoke runs use a few)
@@ -74,7 +77,31 @@ def graph_mean(values, b, mask):
     return num / den.clamp_min(1)
 
 
-def compute_loss(out, b, w_phys, w_conv, conv_weights=(1.0, 1.0), sup_floor=0.05):
+def state_loss(out, b, graphs, flip_weight=2.5):
+    """Settled-state terms on the cases `graphs` (bool per graph) that carry a label: weighted
+    BCE per switched bank and weighted cross-entropy per regulator unit over its steps off
+    the linearised loop's result (a label further off counts as the nearest class), as
+    means over the banks / units of a graph and then over the graphs that have any.
+    `flip_weight` raises the rare cases: a bank that switches, a unit the loop gets wrong."""
+    def mean(values, graph, mask):
+        mask = (mask & graphs[graph]).to(values.dtype)
+        G = b["n_graphs"]
+        num = torch.zeros(G, device=values.device).index_add_(0, graph, values * mask)
+        den = torch.zeros(G, device=values.device).index_add_(0, graph, mask)
+        return (num / den.clamp_min(1)).sum() / (den > 0).sum().clamp_min(1)
+
+    label = b["cap_label"].to(out["cap_logit"].dtype)
+    weight = torch.where(b["cap_label"] != b["cap_closed"], flip_weight, 1.0)
+    cap = mean(F.binary_cross_entropy_with_logits(out["cap_logit"], label, reduction="none") * weight,
+               b["cap_graph"], b["cap_mask"])
+    reach = out["tap_logits"].size(1) // 2
+    off = (b["reg_label"] - b["reg_prior"]).round().clamp(-reach, reach).long()
+    tap = mean(F.cross_entropy(out["tap_logits"], off + reach, reduction="none") * torch.where(off != 0, flip_weight, 1.0),
+               b["reg_graph"], b["reg_mask"])
+    return cap, tap
+
+
+def compute_loss(out, b, w_phys, w_conv, conv_weights=(1.0, 1.0), sup_floor=0.05, w_cap=0.2, w_tap=0.2, flip_weight=2.5):
     """Per-graph means so big feeders don't dominate; failures only train the conv head.
 
     The supervised term is normalised per scenario by its own target energy (+ floor):
@@ -94,8 +121,38 @@ def compute_loss(out, b, w_phys, w_conv, conv_weights=(1.0, 1.0), sup_floor=0.05
     weight = torch.where(b["valid"], conv_weights[1], conv_weights[0]).to(gv.dtype) * b["graph_real"].to(gv.dtype)
     conv = F.binary_cross_entropy_with_logits(out["conv_logit"], b["valid"].to(gv.dtype), weight=weight, reduction="sum") \
         / b["graph_real"].sum().clamp_min(1)
-    total = sup + w_phys * phys + w_conv * conv
-    return total, {"loss": total.item(), "sup": sup.item(), "phys": phys.item(), "conv": conv.item()}
+    cap, tap = state_loss(out, b, b["valid"] & ~b["stress"], flip_weight)
+    total = sup + w_phys * phys + w_conv * conv + w_cap * cap + w_tap * tap
+    return total, {"loss": total.item(), "sup": sup.item(), "phys": phys.item(), "conv": conv.item(),
+                   "cap": cap.item(), "tap": tap.item()}
+
+
+@torch.no_grad()
+def state_metrics(out, b):
+    """Settled-state scores over the labelled banks and regulator units of a batch: the
+    heads, `hold` (no control acts), `rule` (the exact rules applied once to the model's
+    base voltage, with the tap jump that reaches the band) and `loop` (the control loop on
+    the linear network, which the heads correct). `case_exact`: share of cases whose whole
+    state is right. Counts (`banks`, `units`, `cases`) allow pooling."""
+    graphs = b["valid"] & ~b["stress"]
+    cm, um = b["cap_mask"] & graphs[b["cap_graph"]], b["reg_mask"] & graphs[b["reg_graph"]]
+    closed, label = b["cap_closed"], b["cap_label"]
+    move = b["reg_label"]
+    bank = {"": out["cap_logit"] > 0, "_hold": closed, "_rule": b["cap_rule"], "_loop": b["cap_prior"]}
+    unit = {"": out["tap_move"].round(), "_hold": torch.zeros_like(move), "_rule": b["reg_jump"], "_loop": b["reg_prior"]}
+    G = b["n_graphs"]
+    labelled = torch.zeros(G, device=move.device).index_add_(0, b["cap_graph"], cm.float()) \
+        + torch.zeros(G, device=move.device).index_add_(0, b["reg_graph"], um.float())
+    m = {"banks": int(cm.sum()), "units": int(um.sum()), "cases": int((labelled > 0).sum()),
+         "flips": int((cm & (label != closed)).sum()), "tap_mae": float((out["tap_move"] - move).abs()[um].sum() / um.sum().clamp_min(1))}
+    for key in bank:
+        wrong = torch.zeros(G, device=move.device).index_add_(0, b["cap_graph"], (cm & (bank[key] != label)).float()) \
+            + torch.zeros(G, device=move.device).index_add_(0, b["reg_graph"], (um & (unit[key] != move)).float())
+        m[f"cap_acc{key}"] = float((bank[key] == label)[cm].float().mean()) if m["banks"] else float("nan")
+        m[f"flip_recall{key}"] = float((bank[key] == label)[cm & (label != closed)].float().mean()) if m["flips"] else float("nan")
+        m[f"tap_exact{key}"] = float((unit[key] == move)[um].float().mean()) if m["units"] else float("nan")
+        m[f"case_exact{key}"] = float(((wrong == 0) & (labelled > 0)).sum() / max(m["cases"], 1))
+    return m
 
 
 @torch.no_grad()
@@ -107,6 +164,8 @@ def fit_feature_norm(model, feeders, pairs, rng, n=256):
     for key, src in (("x", b["x"][: b["n_real"]]), ("e", b["edge_attr"][: b["e_real"]])):
         getattr(model, f"{key}_mean").copy_(src.mean(0))
         getattr(model, f"{key}_std").copy_(src.std(0).clamp_min(1e-3))
+    model.x_mean[-N_CONTROL:] = 0      # control features: O(1) by construction and zero on nearly
+    model.x_std[-N_CONTROL:] = 1       # every terminal, where a fitted std would blow them up
 
 
 def voltage_errors(out, b):
@@ -128,20 +187,33 @@ def voltage_errors(out, b):
 @torch.no_grad()
 def evaluate_loss(model, feeders, pairs, cfg, device, conv_weights):
     model.eval()
-    agg, n, err_m, err_p = {}, 0, [], []
+    agg, n, err_m, err_p, state = {}, 0, [], [], {}
     for k, batch in enumerate(node_budget_batches(feeders, pairs, cfg.max_nodes)):
         release_cache(device, k)
         b = to_device(collate([feeders[f].sample(s, i) for f, s, i in batch]), device)
         out = model(b)
-        _, parts = compute_loss(out, b, cfg.w_phys, cfg.w_conv, conv_weights, cfg.sup_floor)
+        _, parts = compute_loss(out, b, cfg.w_phys, cfg.w_conv, conv_weights, cfg.sup_floor, cfg.w_cap, cfg.w_tap,
+                                cfg.flip_weight)
         for k, v in parts.items():
             agg[k] = agg.get(k, 0) + v * len(batch)
         n += len(batch)
         em, ep = voltage_errors(out, b)
         err_m.append(em.cpu()); err_p.append(ep.cpu())
+        m = state_metrics(out, b)
+        for key, value in m.items():          # pool batch scores by their counts
+            size = m["banks" if key.startswith(("cap", "flip")) else "units" if key.startswith("tap") else "cases"]
+            size = m["flips"] if key.startswith("flip_recall") else size
+            if key in ("banks", "units", "cases", "flips"):
+                state[key] = state.get(key, 0) + value
+            elif size:
+                state[key] = state.get(key, 0) + value * size
     em, ep = torch.cat(err_m), torch.cat(err_p)
+    for key in [k for k in state if k not in ("banks", "units", "cases", "flips")]:
+        size = state["flips"] if key.startswith("flip_recall") else \
+            state["banks" if key.startswith(("cap", "flip")) else "units" if key.startswith("tap") else "cases"]
+        state[key] = state[key] / max(size, 1)
     return {**{k: v / n for k, v in agg.items()}, "vm_mae": em.mean().item(), "vm_mae_base": ep.mean().item(),
-            "vm_p99": em.quantile(0.99).item() if em.numel() < 2**24 else float("nan")}
+            "vm_p99": em.quantile(0.99).item() if em.numel() < 2**24 else float("nan"), **state}
 
 
 def train(model, feeders, pairs, val_feeders, val_pairs, cfg, device, log=print, ckpt=None):
@@ -162,7 +234,8 @@ def train(model, feeders, pairs, val_feeders, val_pairs, cfg, device, log=print,
         for k, batch in enumerate(batches):
             release_cache(device, k)
             b = to_device(collate([feeders[f].sample(s, i) for f, s, i in batch]), device)
-            loss, parts = compute_loss(model(b), b, cfg.w_phys, cfg.w_conv, conv_weights, cfg.sup_floor)
+            loss, parts = compute_loss(model(b), b, cfg.w_phys, cfg.w_conv, conv_weights, cfg.sup_floor, cfg.w_cap,
+                                       cfg.w_tap, cfg.flip_weight)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip)
@@ -236,7 +309,7 @@ def main(argv=None):
     logf = (out / "train.log").open("a")
     log = lambda m: (print(m, flush=True), logf.write(m + "\n"), logf.flush())
 
-    feeders = load_corpus(cfg.corpus, splits=("train", "val"))
+    feeders = load_corpus(cfg.corpus, splits=("train", "val"), sets=("train", "stress", "eval"))
     rng = np.random.default_rng(cfg.seed)
     train_f = [f for f in feeders if f.split == "train"]
     val_f = [f for f in feeders if f.split == "val"]

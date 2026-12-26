@@ -7,6 +7,7 @@ prediction (the analogue of GridSFM's IPOPT warm start, paper section 6.3).
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -61,17 +62,49 @@ def kcl_residual(e_re, e_im, b):
     return i_re / b["adiag"] * mask, i_im / b["adiag"] * mask
 
 
-def cci_solve(feeder, v0, powers, tol=1e-8, max_iter=150):
+def cci_solve(feeder, v0, powers, tol=1e-8, max_iter=150, state=None):
     """Current-injection fixed point from start `v0` with the feeder's cached LU, using
-    the acceptance rule (max |residual| and max |step| <= tol).
+    the acceptance rule (max |residual| and max |step| <= tol), at a control state (taps
+    and capacitor banks held there; default: the saved state). A residual is also accepted
+    at its float64 resolution (`Feeder.residual_floor`), which exceeds `tol` at the ends of
+    near-zero impedances; the step rule still bounds the voltage error.
     Returns (voltage, iterations, converged, seconds)."""
     v, start = np.asarray(v0, complex).copy(), time.perf_counter()
     for it in range(max_iter + 1):
-        r = (feeder.y @ v + feeder.demand(v, powers))[feeder.free]
-        delta = feeder.lu.solve(r)
-        if np.max(np.abs(r)) <= tol and np.max(np.abs(delta)) <= tol:
+        r = feeder.residual(v, powers, state)
+        delta = feeder.solve(r, state)
+        if np.max(np.abs(delta)) <= tol and np.all(np.abs(r) <= tol + feeder.residual_floor(v, state)):
             return v, it, True, time.perf_counter() - start
         if it == max_iter or not np.isfinite(delta).all():
             break
         v[feeder.free] -= delta
     return v, it, False, time.perf_counter() - start
+
+
+def settle(feeder, powers, source, state=None, max_passes=60, tol=1e-8):
+    """Exact control loop from a start state (default: the saved one): solve the power flow,
+    let every regulator and capacitor controller apply its rule once (`Feeder.control_step`),
+    and repeat until none moves. Returns a namespace with the final `state` and `voltage`,
+    `passes` (control steps taken), `settled` (a fixed point was reached; False on a cycle
+    or after `max_passes`), `converged` (every power flow solved), `iters`, and the power
+    flow at the start state (`start_voltage`, `start_iters`, `start_seconds`)."""
+    state = feeder.saved_state if state is None else state
+    v, seen, iters, first = feeder.base_voltage(source, state), {state.key()}, 0, None
+    for passes in range(max_passes + 1):
+        v, n, converged, seconds = cci_solve(feeder, v, powers, tol, state=state)
+        if not converged:           # a warm start from the previous state can fail: retry cold
+            v, n, converged, seconds = cci_solve(feeder, feeder.base_voltage(source, state), powers, tol, state=state)
+        iters += n
+        first = (v.copy(), n, seconds) if first is None else first
+        result = SimpleNamespace(state=state, voltage=v, passes=passes, settled=False, converged=converged, iters=iters,
+                                 start_voltage=first[0], start_iters=first[1], start_seconds=first[2])
+        if not converged:
+            return result
+        following = feeder.control_step(v, state)
+        if following.same(state):
+            result.settled = True
+            return result
+        if following.key() in seen or passes == max_passes:
+            return result
+        seen.add(following.key())
+        state = following
