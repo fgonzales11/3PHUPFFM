@@ -116,6 +116,43 @@ names (a name is always in one split), and `:n=N` sets its training scenarios pe
 `--synthetic-regulators` is the share of regulator-free feeders that get a regulator on a
 trunk section (default 0.3).
 
+## Synthetic feeders for other voltage systems
+
+The SMART-DS feeders are 12.47 kV, 60 Hz and four-wire. `threephupffm.synthetic` generates
+training feeders for 31 primary systems (2.4 to 34.5 kV; three-wire such as `11000`, four-wire
+such as `12470Y/7200`), 9 service systems (100/200 to 347/600 V) and 50 and 60 Hz:
+
+```bash
+python -m threephupffm.synthetic --out networks/synthetic
+python -m threephupffm.corpus --source smartds=networks/smartds --source synthetic=networks/synthetic --out corpus
+```
+
+By default it writes 10 feeders for each of 102 combinations that occur together in some
+region (`REGIONS` in the module; general knowledge of regional practice, not a survey).
+`--per-combination` sets the number, and `--all-combinations` crosses every primary, service
+and frequency instead (558 combinations). A feeder is determined by its name, which also
+sets its split. `index.csv` lists the system, size and voltage range of every feeder; join
+it with the corpus manifest on `network` to report results by voltage or frequency.
+
+* **Staging, after GridSFM's data pipeline.** A raw grid, then the smallest step on a fixed
+  relaxation ladder (less load, shorter lines) with which a strict cold solve succeeds, then
+  scenarios. GridSFM starts from OpenStreetMap transmission grids; here the feeder itself is
+  synthesised, the check is the exact unbalanced power flow with controls at rest and all
+  phase voltages within 0.90 to 1.10 pu, and the scenarios come from the corpus builder.
+  The step used is recorded as `relaxation`. No GridSFM code is included.
+* **Frequency.** Line matrices follow from conductor geometry (Carson, Kron, Maxwell) at the
+  feeder's frequency. Setting `f_hz` on an existing network with matrix line types does not
+  change its impedances.
+* **Structure.** Split-phase services: small single-phase transformers on one- or two-phase
+  laterals. Four-wire primaries with other services: a mix of single- and three-phase units.
+  Three-wire primaries: three-phase stations (Dyn11 at 50 Hz, Dyn1 at 60 Hz) with long
+  low-voltage networks, partly with an explicit neutral conductor (TN-C-S or TT).
+* **Substation.** Half of the feeders have an HV/MV transformer with an on-load tap changer.
+  Three-wire primaries are earthed solidly, through a resistance, through a coil, or not.
+* **Not covered.** Meshed operation, single-wire earth return, line-drop compensation, delta
+  services, and calibration against measured networks: sizes, loadings and conductor data
+  are typical values.
+
 ## Evaluation (v0.3, 2.39M parameters)
 
 **Corpus.** 5,057 feeders with voltage labels at given control states and with the state
