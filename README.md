@@ -14,7 +14,9 @@ A release candidate, [v0.4.0rc2](model/checkpoints/3phupffm-v0.4.0rc2.pt), is
 bundled next to the v0.3 weights. It is more accurate on SMART-DS feeders and
 on other voltage systems, and raises far fewer false alarms under heavy load
 ([evaluation](model/README.md#evaluation-v040rc2-239m-parameters)). The
-notebooks and the Hugging Face Hub still use v0.3.
+notebooks use v0.3. The 1,020 synthetic feeders used to train and
+test it are in
+[networks/synthetic_v05](networks/synthetic_v05).
 
 ## Use the model from Hugging Face
 

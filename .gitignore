@@ -10,7 +10,6 @@ build/
 dist/
 /networks/*.pkl
 /networks/synthetic/
-/networks/synthetic_v05/
 /networks/sfo/
 /networks/sfo_held/
 /corpus/

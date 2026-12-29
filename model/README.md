@@ -137,6 +137,10 @@ and frequency instead (558 combinations). A feeder is determined by its name, wh
 sets its split. `index.csv` lists the system, size and voltage range of every feeder; join
 it with the corpus manifest on `network` to report results by voltage or frequency.
 
+The set used for v0.4.0rc2 is included in [networks/synthetic_v05](../networks/synthetic_v05)
+(1,020 feeders, 135 MB). Its first training round used an earlier version of these feeders
+without regulated distribution transformers.
+
 * **Staging, after GridSFM's data pipeline.** A raw grid, then the smallest step on a fixed
   relaxation ladder (less load, shorter lines) with which a strict cold solve succeeds, then
   scenarios. GridSFM starts from OpenStreetMap transmission grids; here the feeder itself is
