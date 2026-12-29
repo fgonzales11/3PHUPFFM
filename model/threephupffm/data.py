@@ -47,6 +47,7 @@ RHO_CAP = 0.5         # no extrapolation when the iteration is not clearly contr
 CURVE_K = 8           # Q(V) breakpoints per controller (flat-padded)
 NODE_DIM = N_STATIC + N_DYNAMIC + N_CONTROL   # control features last: older weights read a prefix
 EDGE_DIM = 5
+SIGNAL_DIM = 3        # per case: how fast the fixed-point iteration contracts (`Feeder.contraction`)
 S_SCALE = 1e3         # asinh(S * S_SCALE): pu injections span ~1e-4 .. 1
 D_SCALE = 1e2         # asinh(dV * D_SCALE): prior voltage drops span ~1e-4 .. 0.4 pu
 SCALE_FLOOR = 1e-7    # float32 storage floor of the KCL residual
@@ -527,6 +528,16 @@ class Feeder:
             np.add.at(x[:, N_BANK:], self.reg_meas, rows)
         return x
 
+    def contraction(self, vb, v1, v2, powers, state=None):
+        """(SIGNAL_DIM,) log10 step ratios |s3|/|s2| and |s2|/|s1| of the first three CCI steps
+        from no-load `vb`, and log10 |s3| (largest terminal change, pu). A ratio that stays
+        well below one means that the iteration converges; the case nears its loadability
+        limit as it grows. Costs one solve on top of the base's two."""
+        third = self.solve(self.residual(v2, powers, state), state)
+        steps = np.array([np.abs(x).max(initial=0.0) for x in ((v1 - vb)[self.free], (v2 - v1)[self.free], third)])
+        s1, s2, s3 = np.clip(np.nan_to_num(steps, nan=1e6, posinf=1e6), 1e-12, 1e6)
+        return np.clip(np.log10([s3 / s2, s2 / s1, s3]), -6, 6).astype(np.float32)
+
     def sample(self, set_name: str, i: int) -> dict:
         s = self.sets[set_name]
         state = settled = None
@@ -587,6 +598,7 @@ class Feeder:
             "x": np.concatenate([self.static, dynamic.astype(np.float32),
                                  self.control_features(va, state, rest).astype(np.float32)], 1),
             "edge_attr": np.concatenate([self.edge_static, np.column_stack([rot.real, rot.imag]).astype(np.float32)], 1),
+            "signal": self.contraction(vb, v1, v2, powers, state)[None],
             "src": self.src, "dst": self.dst, "free": self.free_mask, "monitored": self.monitored,
             "u": u, "vbase": va, "cci2": v2, "ibase": ibase, "target": np.column_stack([target.real, target.imag]),
             "edge_g": edge_g, "edge_b": edge_b, "ysum": ysum, "adiag": self.adiag,
@@ -635,7 +647,7 @@ def _pad_graph(n, e=0, k=0, c=0, el=0, banks=0, units=0):
     and unlabelled banks and regulator units (one controller per unit)."""
     z = np.zeros
     loops = np.arange(e) % max(n, 1)
-    return {"x": z((n, NODE_DIM), np.float32), "edge_attr": z((e, EDGE_DIM), np.float32),
+    return {"x": z((n, NODE_DIM), np.float32), "edge_attr": z((e, EDGE_DIM), np.float32), "signal": z((1, SIGNAL_DIM), np.float32),
             "src": loops, "dst": loops, "free": z(n, bool), "monitored": z(n, bool), "u": np.ones(n, complex),
             "vbase": z(n, complex), "ibase": z(n, complex), "target": z((n, 2)), "edge_g": z(e), "edge_b": z(e),
             "ysum": z(n, complex), "adiag": np.ones(n), "inj_fr": z(k, np.int64), "inj_to": z(k, np.int64),
@@ -692,6 +704,7 @@ def collate(samples: list[dict], pad: bool = True) -> dict:
     batch = torch.from_numpy(np.repeat(np.arange(len(samples)), [s["n"] for s in samples]))
     return {
         "x": torch.from_numpy(cat("x")), "edge_attr": torch.from_numpy(cat("edge_attr")),
+        "signal": torch.from_numpy(cat("signal")),
         "src": shift("src"), "dst": shift("dst"), "batch": batch, "n_graphs": len(samples),
         "free": torch.from_numpy(cat("free")), "monitored": torch.from_numpy(cat("monitored")),
         "u_re": u[0], "u_im": u[1], "vbase_re": vbase[0], "vbase_im": vbase[1],

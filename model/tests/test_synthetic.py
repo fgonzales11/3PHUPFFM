@@ -7,7 +7,7 @@ import pytest
 
 from threephupffm import synthetic
 from threephupffm.corpus import build_feeder
-from threephupffm.physics import cci_solve
+from threephupffm.physics import cci_solve, settle
 from threephupffm.smartds import _line_parameters, load_smartds, read_network
 from threephupffm.synthetic import (ACSR, FREQUENCIES, LV_LEVELS, MV, MV_LEVELS, VOLTAGE_LIMITS, Spec, bundled, generate, overhead,
                                     plan, screened_cable, synthesize)
@@ -124,6 +124,24 @@ def test_conductors_are_sized_for_their_current(generated):
             ends = [np.array([v[terminal[key]] for key in zip(line[f"{end}_bus"], line[f"{end}_phase"])]) for end in ("from", "to")]
             z = _line_parameters(net, line.iloc[0])[0] * line.length_km.iloc[0]
             assert np.abs(np.linalg.solve(z, (ends[0] - ends[1]) * kv / np.sqrt(3))).max() < 1.5 * line.max_i_ka.iloc[0]
+
+
+def test_regulated_transformers_hold_their_busbar_and_leave_the_rest_unchanged(tmp_path, monkeypatch):
+    spec = next(s for s in plan(4) if synthesize(s)["synthetic"]["regulated_transformers"] > 2)
+    record = generate(spec, tmp_path)
+    feeder = load_smartds(tmp_path / f"{spec.name}.pkl")
+    out = settle(feeder, feeder.baseline_powers, feeder.baseline_source)
+    units = 3 * (record["regulated_transformers"] + record["substation_oltc"])
+
+    assert record["status"] == "ok" and len(feeder.reg_tap0) == units and out.settled and out.passes == 0
+    lifted = feeder.saved_state._replace(tap=np.minimum(feeder.reg_max, feeder.saved_state.tap + 2))
+    assert (np.abs(feeder.base_voltage(feeder.baseline_source, lifted))[feeder.reg_meas]
+            > np.abs(feeder.base_voltage(feeder.baseline_source))[feeder.reg_meas]).all()
+    monkeypatch.setattr(synthetic, "REGULATED_MAX", 0)
+    plain, regulated = synthesize(spec), read_network(tmp_path / f"{spec.name}.pkl")
+    for table in ("bus", "line", "asymmetric_load"):
+        assert len(plain[table]) == len(regulated[table])
+    assert plain["synthetic"]["regulated_transformers"] == 0
 
 
 def test_generation_is_deterministic(generated, tmp_path):

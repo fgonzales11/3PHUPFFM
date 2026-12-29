@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -26,10 +27,13 @@ from .data import ControlState, Feeder
 from .physics import cci_solve, settle
 from .smartds import _active, _network_arrays, read_network
 
-CORPUS_VERSION = 4
+CORPUS_VERSION = 5        # 5: stress cases at set distances from the loadability limit, at varied control states
 STRESS_DIRECTIONS = 3     # random scenario directions per feeder
-STRESS_STEPS = 6          # log-space bisection steps on [1, STRESS_MAX]: last bracket ~6%
+STRESS_STEPS = 10         # log-space bisection steps on [1, STRESS_MAX]: last bracket 0.4%
 STRESS_MAX = 64.0
+# Load over the limit found, one case drawn from each range. Cases further out than these are
+# decided by the size of the first iterations alone and teach the convergence head nothing.
+STRESS_MARGINS = ((0.4, 0.7), (0.7, 0.85), (0.85, 0.95), (0.95, 0.99), (1.01, 1.05), (1.05, 1.15), (1.15, 1.4), (1.4, 3.0))
 # Control state a scenario starts from: the saved one, the one another operating point of
 # the feeder settles in (the previous time step of a study), else a random one.
 START_SHARES = (0.5, 0.25)   # (saved, earlier operating point); the rest is random
@@ -62,10 +66,10 @@ def _row(feeder, powers, source, state, voltage, valid, iters, seconds, settled_
             "settled": int(settled_state is not None), "passes": passes, "settle_seconds": loop}
 
 
-def _record(feeder, powers, source):
-    """Power flow at the saved control state, without running the controls (stress cases)."""
-    voltage, iters, converged, seconds = cci_solve(feeder, feeder.base_voltage(source), powers)
-    return _row(feeder, powers, source, feeder.saved_state, voltage, converged, iters, seconds)
+def _record(feeder, powers, source, state):
+    """Power flow at a control state, without running the controls (stress cases)."""
+    voltage, iters, converged, seconds = cci_solve(feeder, feeder.base_voltage(source, state), powers, state=state)
+    return _row(feeder, powers, source, state, voltage, converged, iters, seconds)
 
 
 def _settled_rows(feeder, powers, source, start):
@@ -93,6 +97,11 @@ def _start_state(feeder, index, seed):
         return saved
     if kind < sum(START_SHARES):
         return settle(feeder, *_scenario(feeder, index, seed + EARLIER_SEED)).state
+    return _random_state(feeder, rng)
+
+
+def _random_state(feeder, rng):
+    saved = feeder.saved_state
     cap = saved.cap ^ (rng.random(len(saved.cap)) < 0.5)
     own = feeder.reg_owner
     draw = np.where(feeder.reg_gang[own], rng.random(len(feeder.reg_gang))[own], rng.random(len(saved.tap)))
@@ -133,23 +142,30 @@ def _scenarios(feeder, count, seed):
 
 
 def _stress(feeder, seed):
-    """Keep cases visited while bisecting each sampled direction's loadability boundary."""
+    """Cases around the loadability limit of a few scenario directions, half on each side. The
+    first direction is held at the saved control state, the others at random ones: a tap
+    moves the limit. A direction without a limit in [1, STRESS_MAX] gives its one known case."""
     rows = []
     for direction in range(STRESS_DIRECTIONS):
         powers, source = _scenario(feeder, direction, seed)
+        rng = np.random.default_rng(np.random.SeedSequence([seed, direction, 2]))
+        state = _random_state(feeder, rng) if direction else feeder.saved_state
 
-        def solves(scale):
+        def case(scale):
             scaled = powers.copy()
             scaled[feeder.inj_is_load] *= scale
-            rows.append({**_record(feeder, scaled, source), "lam": scale})
-            return rows[-1]["valid"]
+            return {**_record(feeder, scaled, source, state), "lam": scale}
 
         lo, hi = 1.0, STRESS_MAX
-        if not solves(lo) or solves(hi):
+        ends = case(lo), case(hi)
+        if not ends[0]["valid"] or ends[1]["valid"]:
+            rows.append(ends[1] if ends[1]["valid"] else ends[0])
             continue
         for _ in range(STRESS_STEPS):
             mid = float(np.sqrt(lo * hi))
-            lo, hi = (mid, hi) if solves(mid) else (lo, mid)
+            lo, hi = (mid, hi) if case(mid)["valid"] else (lo, mid)
+        limit = float(np.sqrt(lo * hi))
+        rows += [case(limit * float(np.exp(rng.uniform(*np.log(span))))) for span in STRESS_MARGINS]
     return _stack(rows)
 
 
@@ -398,7 +414,7 @@ def main(argv=None):
     jobs = []
     for spec in args.source:
         tag, rest = spec.split("=", 1)
-        directory, *flags = rest.split(":")
+        directory, *flags = re.split(r":(?![\\/])", rest)       # not the colon of a Windows drive
         counts = [int(flag[2:]) for flag in flags if flag.startswith("n=")]
         if set(flags) - {"ood", "tagged"} - {f"n={c}" for c in counts}:
             ap.error(f"unknown flag in --source {spec}")

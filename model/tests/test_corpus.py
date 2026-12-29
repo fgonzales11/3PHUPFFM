@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from threephupffm.corpus import augment_regulators, build_feeder, insert_regulator, main
+from threephupffm.corpus import STRESS_MARGINS, augment_regulators, build_feeder, insert_regulator, main
 from threephupffm.data import ControlState, Feeder
 from threephupffm.physics import cci_solve, settle
 from threephupffm.smartds import load_smartds
@@ -121,10 +121,21 @@ def test_rows_are_labelled_with_the_state_the_controls_settle_in(built):
     assert moved and (rows["passes"] == 0).any()                     # both moving and resting rows
 
 
-def test_stress_rows_stay_at_the_saved_state_without_state_labels(built):
+def test_stress_rows_bracket_the_limit_at_saved_and_random_states(built):
     _, feeder = built
     rows = feeder.sets["stress"]
-    assert (rows["state_tap"] == feeder.saved_state.tap).all() and not rows["settled"].any()
+    directions = np.unique(rows["source"], axis=0, return_inverse=True)[1].ravel()
+    first = directions == directions[0]
+    assert (rows["state_tap"][first] == feeder.saved_state.tap).all() and not rows["settled"].any()
+    assert (rows["state_tap"][~first] != feeder.saved_state.tap).any()
+    total = np.abs(rows["powers"][:, feeder.inj_is_load]).sum(1)
+    for k in set(directions):
+        load, solved = total[directions == k], rows["valid"][directions == k].astype(bool)
+        if len(load) == len(STRESS_MARGINS):                         # a limit was found: four cases on each side
+            assert solved.sum() == 4 and load[solved].max() < load[~solved].min() < 1.1 * load[solved].max()
+    for i in np.flatnonzero(rows["valid"])[:6]:
+        state = ControlState(rows["state_tap"][i].astype(np.int64), rows["state_cap"][i].astype(bool))
+        assert np.abs(feeder.residual(rows["voltage"][i], rows["powers"][i], state)).max() < 1e-7
 
 
 def test_feeder_record_counts_its_controls(built):

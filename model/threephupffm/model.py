@@ -18,7 +18,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 
-from .data import EDGE_DIM, NODE_DIM
+from .data import EDGE_DIM, NODE_DIM, SIGNAL_DIM
 
 TAP_REACH = 1       # the tap head moves the linearised loop's result by at most this many steps
 RULE_LOGIT = 3.0    # confidence (logit) in the state where the linearised control loop rests
@@ -32,6 +32,7 @@ class ModelConfig:
     hops_per_block: int = 2
     heads: int = 4
     checkpointing: bool = True   # recompute blocks in backward; activations dominate memory
+    conv_signal: int = SIGNAL_DIM   # contraction inputs of the convergence head; 0 in weights up to v0.3
 
 
 def _mlp(i, h, o):
@@ -127,7 +128,7 @@ class ThreePhaseUPFFM(nn.Module):
         self.blocks = nn.ModuleList(Block(cfg) for _ in range(cfg.blocks))
         self.ln_out = nn.LayerNorm(d)
         self.volt_head = _mlp(d, d, 2)
-        self.conv_head = _mlp(2 * d, d, 1)
+        self.conv_head = _mlp(2 * d + cfg.conv_signal, d, 1)
         self.cap_head = _mlp(d, d, 1)               # per switched bank: settles closed
         self.tap_head = _mlp(d, d, 2 * TAP_REACH + 1)   # per regulator unit: steps off the loop's tap position
         # Start exactly at the base (cci2 + Aitken) and at the control rules applied to it.
@@ -143,7 +144,8 @@ class ThreePhaseUPFFM(nn.Module):
         e_re = s * (b["u_re"] * delta[:, 0] - b["u_im"] * delta[:, 1])
         e_im = s * (b["u_re"] * delta[:, 1] + b["u_im"] * delta[:, 0])
         mean, mx = graph_pool(h, b)
-        logit = self.conv_head(torch.cat([mean, mx], -1)).squeeze(-1)
+        inputs = [mean, mx] + ([b["signal"][:, :self.cfg.conv_signal]] if self.cfg.conv_signal else [])
+        logit = self.conv_head(torch.cat(inputs, -1)).squeeze(-1)
         return {"delta": delta, "e_re": e_re, "e_im": e_im, "conv_logit": logit, **self.control(h, b)}
 
     def control(self, h, b):
@@ -186,10 +188,18 @@ class ThreePhaseUPFFM(nn.Module):
         torch.save({"config": asdict(self.cfg), "state_dict": self.state_dict(), **extra}, path)
 
     @classmethod
-    def load(cls, path, device="cpu"):
+    def load(cls, path, device="cpu", conv_signal=None):
+        """(model, checkpoint). Weights from before the contraction inputs load without them;
+        `conv_signal` widens the convergence head to that many (zero weight: same outputs)."""
         ck = torch.load(path, map_location=device, weights_only=True)  # tensors + plain dicts only
-        model = cls(ModelConfig(**ck["config"])).to(device)
-        weights, fresh = dict(ck["state_dict"]), model.state_dict()
+        config = {"conv_signal": 0, **ck["config"]}
+        weights, extra = dict(ck["state_dict"]), max((conv_signal or 0) - config["conv_signal"], 0)
+        if extra:
+            old_weight = weights["conv_head.0.weight"]
+            weights["conv_head.0.weight"] = torch.cat([old_weight, old_weight.new_zeros(len(old_weight), extra)], 1)
+            config["conv_signal"] += extra
+        model = cls(ModelConfig(**config)).to(device)
+        fresh = model.state_dict()
         old = weights["x_mean"].numel()
         if old < NODE_DIM:       # weights from before the control features: those inputs get zero weight
             for key in ("node_in.0.weight", "x_mean", "x_std"):

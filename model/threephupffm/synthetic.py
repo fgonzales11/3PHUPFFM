@@ -345,9 +345,14 @@ POLE_KVA = (10, 15, 25, 37.5, 50, 75, 100, 167)
 AREA_KVA = (50, 100, 160, 250, 400, 630, 1000, 1600)
 
 
+REGULATED_MAX = 12     # distribution transformers with an on-load tap changer (+-4 x 2.5 %) per feeder
+
+
 class _Feeder:
-    def __init__(self, spec, rng, load_scale, length_scale):
-        self.spec, self.rng, self.load_scale, self.length_scale = spec, rng, load_scale, length_scale
+    def __init__(self, spec, rng, taps, load_scale, length_scale):
+        """`taps`: random stream of the regulated distribution transformers, apart from `rng`."""
+        self.spec, self.rng, self.taps, self.load_scale, self.length_scale = spec, rng, taps, load_scale, length_scale
+        self.regulated_share, self.regulated = float(self.taps.choice([0, 0.3, 1], p=[0.5, 0.3, 0.2])), 0
         self.mv, self.lv, self.t = MV(spec.mv), LV(spec.lv), Tables(spec.hz)
         _, _, _, others, self.curve = REGIONS.get(spec.region, (0, "", "", "", "en50549" if spec.hz == 50 else "ieee1547"))
         self.others = [LV(label) for label in others.split()]
@@ -509,11 +514,15 @@ class _Feeder:
             [(high, *pair, hv, unit, r / 2, x / 2, 0.4 * unit, 0.1), (bus, p, 0, kv / SQ3, unit, r / 2, x / 2, 0.0, 0.0)]
             for p, pair in enumerate(pairs, 1)], tap)
         centre, half = rng.uniform(1.0, 1.035), step / 100 * rng.uniform(0.7, 1.2)     # a band wider than one step
-        t.controllers.append(SimpleNamespace(
+        self.regulate(index, bus, centre, half)
+        return bus
+
+    def regulate(self, index, bus, centre, half):
+        """Three-phase on-load tap changer that holds the secondary busbar within its band."""
+        self.t.controllers.append(SimpleNamespace(
             trafo_top_level_index=index, tap_side_bus=bus, tap_phases=np.array([1, 2, 3]), side="lv", mode="gang",
             phasemode="gang", vm_lower_pu=np.full(3, centre - half), vm_upper_pu=np.full(3, centre + half), tap_side_coeff=-1,
             tap_sign=np.ones(3), R_comp=0.0, X_comp=0.0, control_by_tap_side_voltage=False))
-        return bus
 
     def switch(self, bus, phases, xy, j):
         t, other = self.t, self.t.bus(f"mv_{j}_switch", self.mv.kv, phases, xy, 0 if self.mv.wye else None)
@@ -547,12 +556,18 @@ class _Feeder:
         star = 0 if earthing == "multigrounded" or rng.random() < 0.5 else rng.uniform(1, 5)
         name = f"lv_{j}"
         if station["three_phase"]:
+            regulate = self.regulated < REGULATED_MAX and self.taps.random() < self.regulated_share
             bus = t.bus(name, lv.kv, (1, 2, 3), xy, star)
             wye = self.mv.wye and rng.random() < 0.6
             pairs = ((1, 0), (2, 0), (3, 0)) if wye else ((1, 2), (2, 3), (3, 1)) if self.lead == 11 else ((1, 3), (2, 1), (3, 2))
-            t.transformer(f"transformer_{j}", [
+            if regulate:
+                tap = {bus: {"tap_min": -4, "tap_max": 4, "tap_step_percent": 2.5}}
+            index = t.transformer(f"transformer_{j}", [
                 [(mv_bus, *pair, kv / SQ3 if wye else kv, mva / 3, r / 2, x / 2, iron / 3, 0.4),
                  (bus, p, 0, lv.kv / SQ3, mva / 3, r / 2, x / 2, 0.0, 0.0)] for p, pair in enumerate(pairs, 1)], tap)
+            if regulate:
+                self.regulate(index, bus, self.taps.uniform(1.0, 1.025), 0.025 * self.taps.uniform(0.7, 1.2))
+                self.regulated += 1
             legs = (1, 2, 3)
         else:
             if len(phases) == 3:                               # single-phase unit on a three-phase section
@@ -625,12 +640,13 @@ def synthesize(spec, attempt=0, load_scale=1.0, length_scale=1.0):
     """Network tables of one feeder. The scales relax the same feeder: equipment is sized for
     the unscaled demand, so they change only load and PV powers and line lengths."""
     seed = int(hashlib.sha256(spec.name.encode()).hexdigest()[:8], 16)
-    feeder = _Feeder(spec, np.random.default_rng([SEED, seed, attempt]), load_scale, length_scale)
+    feeder = _Feeder(spec, np.random.default_rng([SEED, seed, attempt]), np.random.default_rng([SEED, seed, attempt, 1]),
+                     load_scale, length_scale)
     net = feeder.build()
     net["synthetic"] = {
         "network": spec.name, "mv": spec.mv, "mv_kv": feeder.mv.kv, "mv_wires": 4 if feeder.mv.wye else 3, "lv": spec.lv,
         "hz": spec.hz, "region": spec.region, "style": feeder.style, "mv_neutral": feeder.neutral, "lv_earthing": feeder.earthing,
-        "substation_oltc": feeder.oltc, "load_mva": round(float(feeder.demand * load_scale), 4), "mv_km": round(float(feeder.km[1:].sum()), 3)}
+        "substation_oltc": feeder.oltc, "regulated_transformers": feeder.regulated, "load_mva": round(float(feeder.demand * load_scale), 4), "mv_km": round(float(feeder.km[1:].sum()), 3)}
     return net
 
 
