@@ -16,7 +16,7 @@ predicts where voltage regulators and switched capacitor banks settle.
 | Hodge / Laplacian positional encoding | Hop depth from source + random-walk return probabilities (sign-free) |
 | `LinearSelfAttention` + signed-incidence conv + MLP blocks | Same block recipe: GridSFM's linear attention (evaluated per graph on a padded layout, same weights and math, 3.8× faster on feeder batches) + edge-conditioned message passing + MLP |
 | π-model flows from predicted bus state; physics losses | KCL residual of the predicted voltages through the exact admittance matrix, constant-PQ circuits and a differentiable volt-var law (gang-worst voltage → Q(V) curve → apparent-power saturation, mlpf's `VoltVarSparsePhysics`) as a self-supervised loss |
-| Feasibility head; synthetic infeasible cases | Convergence head (does the exact controlled CCI power flow converge?), trained on natural failures plus synthetic load-stress scenarios bracketing each feeder's loadability limit |
+| Feasibility head; synthetic infeasible cases | Convergence head (does the exact controlled CCI power flow converge?), trained on natural failures plus synthetic load-stress scenarios bracketing each feeder's loadability limit. From v0.4 it also sees how fast the iteration contracts |
 | Discrete controls relaxed or fixed | Tap positions and capacitor states are inputs. A state changes the admittance matrix only at the controlled terminals, so the saved-state LU is reused with an exact low-rank correction. The settled state starts from the control loop run on the linear network: every controller applies its rule once per pass and the voltages follow with the injected currents held, which needs no power-flow solve. Two heads can correct where that loop rests (a closed/open logit per switched bank; one step down, none or one step up per regulator unit). They are released at zero, because training them did not improve on the loop |
 | IPOPT warm start | Exact CCI solver warm-started from the prediction |
 | Fine-tune to new grids | Few-shot fine-tuning on out-of-distribution feeders |
@@ -40,7 +40,10 @@ probability = out["p_converge"]        # estimated solver convergence probabilit
 bus_terminals = feeder.buses["bus_terminal"]  # -1 marks de-energized bus phases
 ```
 
-The same checkpoint is published on Hugging Face at
+The [v0.4.0rc2 release candidate](#evaluation-v040rc2-239m-parameters) is loaded the same way from
+`model/checkpoints/3phupffm-v0.4.0rc2.pt`.
+
+The v0.3 checkpoint is published on Hugging Face at
 [thtank/3PHUPFFM](https://huggingface.co/thtank/3PHUPFFM). To load it from the
 Hub instead of the local file, install `huggingface_hub` and run:
 
@@ -115,6 +118,138 @@ Each `--source` is `tag=directory` with optional flags: `:ood` marks a held-out 
 names (a name is always in one split), and `:n=N` sets its training scenarios per feeder.
 `--synthetic-regulators` is the share of regulator-free feeders that get a regulator on a
 trunk section (default 0.3).
+
+## Synthetic feeders for other voltage systems
+
+The SMART-DS feeders are 12.47 kV, 60 Hz and four-wire. `threephupffm.synthetic` generates
+training feeders for 31 primary systems (2.4 to 34.5 kV; three-wire such as `11000`, four-wire
+such as `12470Y/7200`), 9 service systems (100/200 to 347/600 V) and 50 and 60 Hz:
+
+```bash
+python -m threephupffm.synthetic --out networks/synthetic
+python -m threephupffm.corpus --source smartds=networks/smartds --source synthetic=networks/synthetic --out corpus
+```
+
+By default it writes 10 feeders for each of 102 combinations that occur together in some
+region (`REGIONS` in the module; general knowledge of regional practice, not a survey).
+`--per-combination` sets the number, and `--all-combinations` crosses every primary, service
+and frequency instead (558 combinations). A feeder is determined by its name, which also
+sets its split. `index.csv` lists the system, size and voltage range of every feeder; join
+it with the corpus manifest on `network` to report results by voltage or frequency.
+
+The set used for v0.4.0rc2 is included in [networks/synthetic_v05](../networks/synthetic_v05)
+(1,020 feeders, 135 MB). Its first training round used an earlier version of these feeders
+without regulated distribution transformers.
+
+* **Staging, after GridSFM's data pipeline.** A raw grid, then the smallest step on a fixed
+  relaxation ladder (less load, shorter lines) with which a strict cold solve succeeds, then
+  scenarios. GridSFM starts from OpenStreetMap transmission grids; here the feeder itself is
+  synthesised, the check is the exact unbalanced power flow with controls at rest and all
+  phase voltages within 0.90 to 1.10 pu, and the scenarios come from the corpus builder.
+  The step used is recorded as `relaxation`. No GridSFM code is included.
+* **Frequency.** Line matrices follow from conductor geometry (Carson, Kron, Maxwell) at the
+  feeder's frequency. Setting `f_hz` on an existing network with matrix line types does not
+  change its impedances.
+* **Structure.** Split-phase services: small single-phase transformers on one- or two-phase
+  laterals. Four-wire primaries with other services: a mix of single- and three-phase units.
+  Three-wire primaries: three-phase stations (Dyn11 at 50 Hz, Dyn1 at 60 Hz) with long
+  low-voltage networks, partly with an explicit neutral conductor (TN-C-S or TT).
+* **Regulated distribution transformers.** Half of the feeders with three-phase stations have
+  some with an on-load tap changer on the low-voltage side (±4 × 2.5%, at most 12 per feeder).
+* **Substation.** Half of the feeders have an HV/MV transformer with an on-load tap changer.
+  Three-wire primaries are earthed solidly, through a resistance, through a coil, or not.
+* **Not covered.** Meshed operation, single-wire earth return, line-drop compensation, delta
+  services, and calibration against measured networks: sizes, loadings and conductor data
+  are typical values.
+
+## Import SMART-DS feeders from OpenDSS
+
+`threephupffm.opendss` converts [SMART-DS](https://www.nrel.gov/grid/smart-ds) distribution
+feeders from their OpenDSS files. It reads a folder or a zip archive directly and does not
+need OpenDSS:
+
+```bash
+python -m threephupffm.opendss SFO.zip --out networks/sfo
+```
+
+`--list` names a text file with the feeder folders to convert. `index.csv` lists the size,
+voltage range and, for a feeder that was rejected, the reason. Equipment the reader does not
+know is an error, never left out.
+
+* **Checked against OpenDSS.** 119 of 120 sampled feeders were compared (five of them are
+  now rejected, see below) with OpenDSS solving the original files at the same tap and capacitor states: the largest
+  difference in voltage magnitude is 1.3e-4 pu over 512,693 terminals. In both, three-phase
+  switches use their line code (OpenDSS otherwise gives a `switch=y` line 1 mΩ).
+* **Two-wire delta service loads** are connected between the two 120 V legs. OpenDSS reads
+  the notation in these files as an open delta to ground. The comparison uses the first
+  reading on both sides.
+* **Rejected.** Feeders with ungrounded delta secondaries: their voltage reference is so weak
+  that rounding noise reaches the solver's tolerance, and solvable cases would be labelled as
+  failures. Single-phase two-winding transformers are not supported.
+
+## Evaluation (v0.4.0rc2, 2.39M parameters)
+
+A release candidate: `model/checkpoints/3phupffm-v0.4.0rc2.pt`. The v0.3 weights remain in
+`3phupffm.pt`.
+
+**What changed.** The architecture of the voltage part is that of v0.3. The training data now
+include 1,020 [synthetic feeders](#synthetic-feeders-for-other-voltage-systems) for other
+voltage systems, and the convergence head receives a new input, the contraction signal: how
+fast the steps of the current-injection iteration shrink. It costs one sparse solve more per
+case. Checkpoints without it load and behave as before.
+
+**Training.** Continued from the v0.3 weights in two rounds on the training feeders of the
+added set (3,031) and of the synthetic set. The second had 4,000 steps of ≤20k terminals
+(peak LR 1e-4, averaged weights, best validation at step 2,400) for the voltages only, on a
+Radeon 890M. The convergence head was then trained alone on normal and load-stress cases of
+700 added and 828 synthetic feeders. Of three variants, the one that uses only the
+contraction signal transferred best from one source to the other and was kept. SMART-DS
+feeders were not used for training or selection.
+
+**Voltages.** Vm MAE in pu, mean over feeders with a 95% bootstrap CI over feeders.
+
+| set | feeders | cci2 | cci2 + Aitken | cci3 (+1 solve) | v0.3 | **v0.4.0rc2** |
+|---|---|---|---|---|---|---|
+| Unseen feeders, added set | 404 | 2.2e-5 | 1.3e-5 | 2.1e-6 | 8.8e-7 | **8.0e-7** [6.4e-7, 1.0e-6] |
+| Unseen synthetic feeders | 100 | 2.3e-4 | 3.4e-4 | **5.4e-5** | 5.6e-4 | 7.0e-5 [4.9e-5, 9.4e-5] |
+| SMART-DS, bundled feeders | 11 | 1.1e-4 | 1.7e-4 | **3.1e-5** | 4.0e-4 | 1.3e-4 [1.8e-5, 2.9e-4] |
+| SMART-DS SFO, five regions | 119 | 2.0e-4 | 1.3e-4 | 7.3e-5 | 1.5e-4 | **3.4e-5** [1.0e-5, 7.8e-5] |
+| SMART-DS SFO, other regions | 50 | 2.5e-4 | 1.4e-4 | 9.3e-5 | 1.8e-4 | **6.2e-5** [2.1e-5, 1.3e-4] |
+
+* **Lower error than v0.3 on every set.** On the added set the mean is 9% lower (paired
+  bootstrap: 4% to 14%), and the error is lower on 66% of the feeders. On the other sets it is
+  3 to 8 times lower.
+* **The bundled SMART-DS feeders stay hard.** Plain cci2 has a slightly lower mean there.
+  Most of the error comes from two large feeders, p3rdt1194 and p3rdt999.
+* **SFO feeders** are converted from the original files as described above. The bundled ones
+  carry a much higher load than their originals.
+
+**Convergence under load stress.** The stress cases are new: along each direction, loads are
+scaled to 0.4 to 3 times the feeder's limit, half of them beyond it, also at other control
+states.
+
+| set | non-convergent | ROC-AUC, KCL residual | ROC-AUC, v0.3 → rc2 | balanced accuracy, v0.3 → rc2 | recall non-conv, v0.3 → rc2 | recall conv, v0.3 → rc2 |
+|---|---|---|---|---|---|---|
+| Unseen feeders, added set | 4,708 / 9,451 | 0.915 | 0.999 → 1.000 | 0.955 → **0.982** | 0.999 → 0.997 | 0.911 → 0.966 |
+| Unseen synthetic feeders | 1,200 / 2,400 | 0.883 | 0.936 → 0.996 | 0.770 → **0.978** | 0.953 → 0.962 | 0.588 → 0.995 |
+| SMART-DS, bundled feeders | 132 / 264 | 0.842 | 0.972 → 0.998 | 0.837 → **0.981** | 0.992 → 0.985 | 0.682 → 0.977 |
+| SMART-DS SFO, five regions | 1,425 / 2,849 | 0.874 | 0.954 → 0.995 | 0.864 → **0.967** | 0.904 → 0.940 | 0.824 → 0.994 |
+| SMART-DS SFO, other regions | 597 / 1,193 | 0.873 | 0.940 → 0.991 | 0.849 → **0.952** | 0.856 → 0.908 | 0.842 → 0.997 |
+
+* **Far fewer false alarms.** On SMART-DS feeders 0.3% to 2.3% of the solvable stress cases
+  are flagged, against 16% to 32% with v0.3.
+* **Missed failures remain**, 6% and 9% on the SFO feeders. On the added set and the bundled
+  SMART-DS feeders slightly more are missed than with v0.3.
+
+**How independent these sets are.**
+* Splits are by feeder name, as in v0.3. The results of the first training round on the added,
+  synthetic and bundled SMART-DS test feeders were known when the second was designed. It was
+  tuned on validation feeders only.
+* The SFO feeders played no part in building this version.
+* A variant that also trained on SFO feeders was lower on SFO (3.1e-5 on the five regions) but
+  worse on the added set, and was not chosen.
+* Not evaluated again: the v0.2 corpus, the IEEE feeders, few-shot fine-tuning and the
+  settled control state. The control heads are zero, as in v0.3.
 
 ## Evaluation (v0.3, 2.39M parameters)
 
@@ -384,8 +519,9 @@ source.
   several states satisfy the rules. `predict_settled` can end in a valid state other than
   the one the exact loop reaches, and its check uses predicted voltages.
 * **Feeders unlike the training sets.** On the held-out SMART-DS and IEEE feeders the
-  zero-shot voltage error is above that of plain cci2, and under heavy loading above that
-  of the v0.2 weights. Fine-tune on a few solved scenarios of such a feeder, or use the
+  zero-shot voltage error of v0.3 is above that of plain cci2, and under heavy loading above
+  that of the v0.2 weights. v0.4.0rc2 is better, but not on the largest and most heavily
+  loaded feeders. Fine-tune on a few solved scenarios of such a feeder, or use the
   prediction as a warm start for the exact solver.
 * **`predict_settled` saves solves, not time.** On feeders of this size the exact control
   loop (`physics.settle`) is faster.

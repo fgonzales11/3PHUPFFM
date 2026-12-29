@@ -218,13 +218,17 @@ def test_corpus_matches_physics_conventions():
             assert torch.hypot(*kcl_residual(*_true_e(b), b)).max() < 1e-6   # ... and the torch one
 
 
-def test_bundled_smartds_pickle_with_release_checkpoint():
+RELEASES = ("3phupffm.pt", "3phupffm-v0.4.0rc2.pt")
+
+
+@pytest.mark.parametrize("name", RELEASES)
+def test_bundled_smartds_pickle_with_release_checkpoint(name):
     from threephupffm.inference import predict
     from threephupffm.smartds import load_smartds
 
     repo = Path(__file__).resolve().parents[2]
     feeder = load_smartds(repo / "networks/examples/p3rhs1_1247--p3rdt1205.pkl")
-    model, _ = ThreePhaseUPFFM.load(repo / "model/checkpoints/3phupffm.pt")
+    model, _ = ThreePhaseUPFFM.load(repo / "model/checkpoints" / name)
     result = predict(model, feeder, feeder.baseline_powers, feeder.baseline_source)
 
     v = result["V"]
@@ -236,29 +240,32 @@ def test_bundled_smartds_pickle_with_release_checkpoint():
     np.testing.assert_allclose(np.abs(v[feeder.monitored]), np.abs(reference[feeder.monitored]), atol=3e-5)
 
 
-def _release_checkpoint():
-    path = Path(__file__).resolve().parents[2] / "model/checkpoints/3phupffm.pt"
+def _release_checkpoint(name):
+    path = Path(__file__).resolve().parents[2] / "model/checkpoints" / name
     return torch.load(path, map_location="cpu", weights_only=True)
 
 
-def test_release_checkpoint_is_trained_on_the_control_inputs():
+@pytest.mark.parametrize("name", RELEASES)
+def test_release_checkpoint_is_trained_on_the_control_inputs(name):
     from threephupffm.data import N_CONTROL, NODE_DIM
 
-    weights = _release_checkpoint()["state_dict"]
+    weights = _release_checkpoint(name)["state_dict"]
 
     assert weights["x_mean"].numel() == NODE_DIM
     assert weights["node_in.0.weight"][:, -N_CONTROL:].abs().max() > 0
 
 
-def test_release_checkpoint_leaves_the_control_state_to_the_linearised_loop():
+@pytest.mark.parametrize("name", RELEASES)
+def test_release_checkpoint_leaves_the_control_state_to_the_linearised_loop(name):
     """Its trained control heads did not beat the loop on unseen feeders and were worse on the
     held-out ones, so they are released at zero."""
-    weights = _release_checkpoint()["state_dict"]
+    weights = _release_checkpoint(name)["state_dict"]
 
     for head in ("cap_head", "tap_head"):
         assert not weights[f"{head}.2.weight"].any() and not weights[f"{head}.2.bias"].any()
 
 
-def test_release_checkpoint_holds_no_training_record():
+@pytest.mark.parametrize("name", RELEASES)
+def test_release_checkpoint_holds_no_training_record(name):
     """The training record names the training feeders, which are not public."""
-    assert set(_release_checkpoint()) == {"config", "state_dict"}
+    assert set(_release_checkpoint(name)) == {"config", "state_dict"}

@@ -9,6 +9,9 @@ __pycache__/
 build/
 dist/
 /networks/*.pkl
+/networks/synthetic/
+/networks/sfo/
+/networks/sfo_held/
 /corpus/
 .claude
 .agents

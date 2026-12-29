@@ -1,13 +1,14 @@
 """Control states in the model: samples at a state, the capacitor and tap heads, loading of
 pre-control checkpoints, and settled-state inference."""
 import pickle
+from dataclasses import replace
 
 import numpy as np
 import pytest
 import torch
 
 from threephupffm.corpus import build_feeder
-from threephupffm.data import N_CONTROL, NODE_DIM, Feeder, collate
+from threephupffm.data import N_CONTROL, NODE_DIM, SIGNAL_DIM, Feeder, collate
 from threephupffm.inference import predict, predict_settled
 from threephupffm.model import ModelConfig, ThreePhaseUPFFM
 from threephupffm.physics import cci_solve, kcl_residual, settle
@@ -104,7 +105,7 @@ def test_gang_units_share_one_tap_prediction():
 
 def test_checkpoint_from_before_the_controls_loads_and_predicts_the_same(feeder, tmp_path):
     torch.manual_seed(0)
-    model = ThreePhaseUPFFM(SMALL).eval()
+    model = ThreePhaseUPFFM(replace(SMALL, conv_signal=0)).eval()
     torch.nn.init.normal_(model.volt_head[-1].weight, std=0.1)
     old = NODE_DIM - N_CONTROL
     weights = {k: v for k, v in model.state_dict().items() if not k.startswith(("cap_head", "tap_head"))}
@@ -123,6 +124,37 @@ def test_checkpoint_from_before_the_controls_loads_and_predicts_the_same(feeder,
 
     assert torch.allclose(out["e_re"], expected["e_re"], atol=1e-7) and torch.allclose(out["conv_logit"], expected["conv_logit"])
     assert torch.equal(out["tap_move"], b["reg_prior"])      # control heads at their start: the linearised loop
+
+
+def test_contraction_signal_separates_the_two_sides_of_the_limit(feeder):
+    def ratio(scale, at=None):
+        return feeder.make_sample(scale * LOAD / SN, SRC, state=at)["signal"][0]
+
+    solves = lambda scale: cci_solve(feeder, feeder.base_voltage(SRC), scale * LOAD / SN)[2]
+    limit = next(k for k in np.geomspace(1, 1000, 200) if not solves(k))
+    rates = [ratio(k * limit)[0] for k in (0.01, 0.1, 0.5, 0.9, 1.2)]
+    assert (np.diff(rates) > 0).all() and rates[0] < -1.5 < -0.6 < rates[-1]
+    boosted = ratio(0.9 * limit, state((8, 8, 8), False))
+    assert boosted[0] != pytest.approx(rates[3])                     # a tap moves the limit
+    assert np.isfinite(ratio(0)).all() and np.isfinite(ratio(1e6)).all()
+
+
+def test_weights_without_the_contraction_inputs_load_unchanged_and_can_be_widened(feeder, tmp_path):
+    torch.manual_seed(0)
+    old = ThreePhaseUPFFM(replace(SMALL, conv_signal=0)).eval()
+    config = {k: v for k, v in vars(old.cfg).items() if k != "conv_signal"}
+    torch.save({"config": config, "state_dict": old.state_dict()}, tmp_path / "old.pt")
+    b = collate([feeder.make_sample(LOAD / SN, SRC)])
+
+    plain, wide = (ThreePhaseUPFFM.load(tmp_path / "old.pt", conv_signal=k)[0].eval() for k in (None, SIGNAL_DIM))
+    with torch.no_grad():
+        expected, same, widened = old(b), plain(b), wide(b)
+
+    assert plain.cfg.conv_signal == 0 and wide.cfg.conv_signal == SIGNAL_DIM
+    assert torch.equal(same["conv_logit"], expected["conv_logit"]) and torch.equal(widened["e_re"], expected["e_re"])
+    assert torch.allclose(widened["conv_logit"], expected["conv_logit"], atol=1e-6)
+    wide.save(tmp_path / "wide.pt")
+    assert ThreePhaseUPFFM.load(tmp_path / "wide.pt")[0].cfg.conv_signal == SIGNAL_DIM
 
 
 def test_heads_learn_where_the_controls_settle(corpus_feeder):

@@ -324,7 +324,7 @@ def main(argv=None):
 
     model = ThreePhaseUPFFM(mcfg).to(device)
     if cfg.init:
-        model.load_state_dict(ThreePhaseUPFFM.load(cfg.init, device)[0].state_dict())
+        model.load_state_dict(ThreePhaseUPFFM.load(cfg.init, device, mcfg.conv_signal)[0].state_dict())
     else:
         fit_feature_norm(model, train_f, pairs, rng)
     log(f"parameters={sum(p.numel() for p in model.parameters()):,}")
