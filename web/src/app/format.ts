@@ -1,4 +1,4 @@
-import type { Bus, Device, ScenarioResult, Topology } from "../shared/types.ts";
+import type { Bus, Device, Line, ScenarioResult, Topology } from "../shared/types.ts";
 import type { Phase, State } from "./store.ts";
 
 export const LOW = 0.95;
@@ -35,13 +35,19 @@ export function busVoltage(bus: Bus, vm: Voltages, phase: Phase): number | null 
 export const voltages = (result: ScenarioResult, step: State["step"]): Voltages =>
   step === 3 ? result.controls.vm : result.vm;
 
-export function tiles({ step, phase, topology, result }: State): Tile[] {
+/** In step 3 the exact loop's voltages stand in when the model's estimate was too low to act on. */
+const isExact = (result: ScenarioResult, step: State["step"]) => step === 3 && result.controls.exactLoop;
+
+export const voltageTitle = (result: ScenarioResult, step: State["step"]) =>
+  `Voltage in pu, ${isExact(result, step) ? "exact" : "predicted"}${step === 3 ? ", after the controls have acted" : ""}`;
+
+export function tiles({ step, phase, topology, result, load }: State): Tile[] {
   if (!topology || !result) return [];
   const shown = { step, phase, topology, result };
-  return step === 1 ? networkTiles(topology) : step === 2 ? flowTiles(shown) : controlTiles(shown);
+  return step === 1 ? networkTiles(topology, load) : step === 2 ? flowTiles(shown) : controlTiles(shown);
 }
 
-function networkTiles({ totals }: Topology): Tile[] {
+function networkTiles({ totals }: Topology, load: number): Tile[] {
   const count = (label: string, value: number) => ({ label, value: value.toLocaleString("en-US") });
   return [
     count("Buses", totals.buses),
@@ -51,17 +57,18 @@ function networkTiles({ totals }: Topology): Tile[] {
     count("PV", totals.pv),
     count("Regulator units", totals.regulators),
     count("Cap banks", totals.banks),
-    { label: "Total load", value: power(totals.loadKw) },
+    { label: "Total load", value: power(totals.loadKw * load) },
   ];
 }
 
 function extremes({ topology, result, step, phase }: Shown): Tile[] {
   const vm = voltages(result, step);
   const all = topology.buses.flatMap((bus) => phaseVoltages(bus, vm, phase));
+  const kind = isExact(result, step) ? "exact" : "predicted";
   const text = (value: number) => (all.length ? `${value.toFixed(3)} pu` : NONE);
   return [
-    { label: "Lowest voltage", value: text(all.reduce((a, b) => Math.min(a, b), Infinity)) },
-    { label: "Highest voltage", value: text(all.reduce((a, b) => Math.max(a, b), -Infinity)) },
+    { label: `Lowest ${kind}`, value: text(all.reduce((a, b) => Math.min(a, b), Infinity)) },
+    { label: `Highest ${kind}`, value: text(all.reduce((a, b) => Math.max(a, b), -Infinity)) },
   ];
 }
 
@@ -79,17 +86,19 @@ function flowTiles(shown: Shown): Tile[] {
 }
 
 function controlTiles(shown: Shown): Tile[] {
-  const { taps, banks, settled, exactLoop, matchesExact } = shown.result.controls;
+  const { taps, banks, settled, exactLoop, matchesExact, errMean, errMax } = shown.result.controls;
   const known = hasControlResult(shown.result);
   const moved = (list: { before: unknown; after: unknown }[]) =>
     known ? `${list.filter(({ before, after }) => before !== after).length} of ${list.length}` : NONE;
-  const match = matchesExact === null ? NONE : yesNo(matchesExact);
+  const match = matchesExact === null || exactLoop ? NONE : yesNo(matchesExact);
   return [
     { label: "Regulator units moved", value: moved(taps) },
     { label: "Banks switched", value: moved(banks) },
     { label: "Settled", value: known ? yesNo(settled) : NONE, warn: known && !settled },
-    { label: "Matches exact loop", value: known && exactLoop ? "Exact loop used" : match, warn: matchesExact === false },
+    { label: "Matches exact loop", value: match, warn: matchesExact === false },
     ...extremes(shown),
+    { label: "Mean error", value: error(errMean) },
+    { label: "Largest error", value: error(errMax) },
   ];
 }
 
@@ -109,9 +118,9 @@ export function summary({ topology, load, solar }: State): string {
 /** What a reader has to know about the picture, most urgent first. */
 export function notices(state: State): string[] {
   const { status, topology, result, step } = state;
-  if (status === "missing") return ["This feeder could not be loaded. Select it again to retry."];
+  if (status === "missing") return ["This feeder could not be loaded. Reload the page or select another feeder."];
   const live = {
-    starting: "Starting the model. This can take a minute after a quiet period.",
+    slow: "Waiting for the model. After a quiet period it can take a minute to start.",
     unavailable: "The live model is not available. The four scenarios still work.",
     limited: "Too many requests. Wait a minute and try again.",
     ready: null,
@@ -183,31 +192,41 @@ const KINDS: Record<Device["kind"], string> = {
   load: "Load", pv: "PV", transformer: "Transformer", regulator: "Regulator unit", bank: "Capacitor bank", source: "Source",
 };
 
-/** A bus or a device in words, with its voltages or control positions where the step shows them. */
-export function describeItem(topology: Topology, item: Bus | Device, result: ScenarioResult | null, step: State["step"]) {
-  const parts = "kind" in item ? describeDevice(topology, item, result, step) : describeBus(item, result, step);
-  return { title: item.name, detail: parts.join(", ") };
+export type Item = Bus | Device | Line;
+
+/** Anything on the map in words, with its voltages or control positions where the step shows them. */
+export function describeItem(topology: Topology, item: Item, result: ScenarioResult | null, step: State["step"]) {
+  const detail = "kind" in item ? describeDevice(topology, item, result, step)
+    : "km" in item ? describeLine(topology, item) : describeBus(item, result, step);
+  return { title: item.name, detail };
 }
 
-function describeBus(bus: Bus, result: ScenarioResult | null, step: State["step"]): string[] {
+function describeLine({ buses }: Topology, { from, phases, km }: Line): string {
+  const split = buses.find((bus) => bus.id === from)?.split ?? false;
+  return [km ? `Line, ${Number(km.toFixed(3))} km` : "Closed switch", terminals(phases, split)].join(", ");
+}
+
+function describeBus(bus: Bus, result: ScenarioResult | null, step: State["step"]): string {
   const leg = Math.round((bus.kv * 1000) / Math.sqrt(3));
   const parts = ["Bus", bus.split ? `${leg}/${2 * leg} V service` : `${Number(bus.kv.toFixed(3))} kV`];
-  if (step === 1 || !result) return [...parts, terminals(bus.phases, bus.split)];
+  if (step === 1 || !result) return [...parts, terminals(bus.phases, bus.split)].join(", ");
   const vm = voltages(result, step);
-  return [...parts, ...bus.phases.map((phase, i) => {
+  const measured = bus.phases.map((phase, i) => {
     const value = vm[bus.row + i] ?? null;
-    return `${bus.split ? `leg ${phase}` : "ABC"[phase - 1]} ${value === null ? "no voltage" : value.toFixed(4)}`;
-  })];
+    return `${bus.split ? `leg ${phase}` : "ABC"[phase - 1]} ${value === null ? "no voltage" : `${value.toFixed(4)} pu`}`;
+  });
+  return `${parts.join(", ")}. ${isExact(result, step) ? "Exact" : "Predicted"}: ${measured.join(", ")}`;
 }
 
-function describeDevice(topology: Topology, device: Device, result: ScenarioResult | null, step: State["step"]): string[] {
+function describeDevice(topology: Topology, device: Device, result: ScenarioResult | null, step: State["step"]): string {
+  const scale = { load: result?.load, pv: result?.solar }[device.kind as string] ?? 1;
   const parts = [KINDS[device.kind]];
   if (device.kva !== undefined && device.kind === "transformer") parts.push(`${Number(device.kva.toFixed(1))} kVA`);
-  if (device.kw !== undefined) parts.push(power(device.kw));
-  if (device.kvar) parts.push(`${Number(device.kvar.toFixed(1))} kvar`);
+  if (device.kw !== undefined) parts.push(power(device.kw * scale));
+  if (device.kvar) parts.push(`${Number((device.kvar * scale).toFixed(1))} kvar`);
   const split = topology.buses.find((bus) => bus.id === device.bus)?.split ?? false;
   parts.push(terminals(device.phases, split && device.kind !== "transformer"));
-  if (step !== 3 || !result) return parts;
+  if (step !== 3 || !result) return parts.join(", ");
   const index = topology.devices.filter((other) => other.kind === device.kind).indexOf(device);
   if (device.kind === "regulator") {
     const { before, after } = result.controls.taps[index]!;
@@ -217,7 +236,7 @@ function describeDevice(topology: Topology, device: Device, result: ScenarioResu
     const word = (closed: boolean) => (closed ? "closed" : "open");
     parts.push(after === null ? `${word(before)} at the start` : after === before ? `stays ${word(before)}` : `${word(before)} to ${word(after)}`);
   }
-  return parts;
+  return parts.join(", ");
 }
 
 function terminals(phases: number[], split: boolean) {

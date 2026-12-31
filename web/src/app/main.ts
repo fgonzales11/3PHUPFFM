@@ -3,7 +3,7 @@ import "@fontsource/barlow/latin-500.css";
 import "@fontsource/barlow/latin-600.css";
 import "./styles.css";
 import { FEEDERS, MAX_LOAD, MAX_SOLAR, PRESETS, presetOf, STEP, toStep, type PresetKey } from "../shared/scenario.ts";
-import { notices, summary, tiles } from "./format.ts";
+import { notices, summary, tiles, voltageTitle } from "./format.ts";
 import { COLOURS, createMap, VOLTAGE_SCALE } from "./map.ts";
 import { createStore, type Phase, type Step } from "./store.ts";
 
@@ -97,9 +97,9 @@ function render() {
 }
 
 function drawLegend() {
-  const { step, topology } = state;
+  const { step, topology, result } = state;
   const legend = get("legend");
-  if (!topology) return legend.replaceChildren();
+  if (!topology || !result) return legend.replaceChildren();
   const list = element("ul", "");
   const entry = (text: string, colour: string, className = "") => {
     const item = list.appendChild(element("li", text));
@@ -111,7 +111,7 @@ function drawLegend() {
   const parts: HTMLElement[] = [];
   if (step > 1) {
     const scale = element("div", "", "scale");
-    scale.appendChild(element("span", `Voltage in pu, ${step === 2 ? "predicted" : "predicted after the controls have acted"}`));
+    scale.appendChild(element("span", voltageTitle(result, step)));
     const bar = scale.appendChild(element("i", ""));
     bar.style.background = `linear-gradient(90deg, ${VOLTAGE_SCALE.map(([, colour]) => colour).join(", ")})`;
     const ticks = scale.appendChild(element("div", ""));

@@ -5,6 +5,7 @@ import pytest
 from viewer_helpers import feeder, network, topology
 
 from service.registry import FEEDERS
+from service.topology import build_topology
 from threephupffm.physics import cci_solve
 
 EUROPE = "syn_50hz_20000_230-400_europe_000"
@@ -91,3 +92,11 @@ def test_synthetic_feeders_are_drawn_connected(name):
     # generator lengthens very short ones to 20 m, hence the median.
     ratio = [drawn(s["from"], s["to"]) / s["km"] for s in t["lines"] if at[s["from"]]["kv"] >= 1 and s["km"] > 0]
     assert 0.65 < np.median(ratio) < 1.05
+
+
+def test_routes_are_optional():
+    name = "p3rhs1_1247--p3rdt1205"
+    net = {key: table for key, table in network(name).items() if key != "line_geo"}
+    lines = build_topology(FEEDERS[name], feeder(name), net)["lines"]
+    assert [s["name"] for s in lines] == [s["name"] for s in topology(name)["lines"]]
+    assert all(s["path"] == [] for s in lines)

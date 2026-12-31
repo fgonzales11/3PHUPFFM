@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { busVoltage, notices, summary, tiles } from "../src/app/format.ts";
+import { busVoltage, notices, summary, tiles, voltageTitle } from "../src/app/format.ts";
 import type { State } from "../src/app/store.ts";
 import { bus, diverged, FEEDER, result, topology } from "./fixtures.ts";
 
@@ -34,17 +34,18 @@ describe("tiles", () => {
     expect(values(state())).toEqual({
       Buses: "2", Lines: "1", Transformers: "0", Loads: "1", PV: "0", "Regulator units": "2", "Cap banks": "1", "Total load": "8.34 MW",
     });
+    expect(values(state({ load: 1.3 }))["Total load"]).toBe("10.85 MW");
   });
   test("power flow", () => {
     expect(values(state({ step: 2 }))).toEqual({
-      "Lowest voltage": "0.940 pu", "Highest voltage": "1.060 pu", "Buses outside limits": "2",
+      "Lowest predicted": "0.940 pu", "Highest predicted": "1.060 pu", "Buses outside limits": "2",
       "Convergence (model)": "99.9%", "Convergence (solver)": "Yes", "Mean error": "< 0.00001 pu", "Largest error": "0.00034 pu",
     });
     expect(tiles(state({ step: 2 })).filter((tile) => tile.warn).map((tile) => tile.label)).toEqual(["Buses outside limits"]);
   });
   test("power flow of one phase", () => {
     expect(values(state({ step: 2, phase: 1 }))).toMatchObject({
-      "Lowest voltage": "0.990 pu", "Highest voltage": "1.000 pu", "Buses outside limits": "0",
+      "Lowest predicted": "0.990 pu", "Highest predicted": "1.000 pu", "Buses outside limits": "0",
     });
   });
   test("the limits belong to the allowed range", () => {
@@ -58,13 +59,21 @@ describe("tiles", () => {
   test("controls", () => {
     expect(values(state({ step: 3 }))).toEqual({
       "Regulator units moved": "1 of 2", "Banks switched": "1 of 1", Settled: "Yes", "Matches exact loop": "Yes",
-      "Lowest voltage": "0.980 pu", "Highest voltage": "1.020 pu",
+      "Lowest predicted": "0.980 pu", "Highest predicted": "1.020 pu", "Mean error": "< 0.00001 pu", "Largest error": "0.00050 pu",
     });
-    expect(values(state({ step: 3, result: result({}, { exactLoop: true }) }))["Matches exact loop"]).toBe("Exact loop used");
+  });
+  test("voltages of the exact loop are not called predicted", () => {
+    const exact = result({}, { exactLoop: true, errMean: null, errMax: null });
+    expect(values(state({ step: 3, result: exact }))).toMatchObject({
+      "Matches exact loop": "–", "Lowest exact": "0.980 pu", "Highest exact": "1.020 pu", "Mean error": "–", "Largest error": "–" });
+    expect(values(state({ step: 2, result: exact }))).toHaveProperty("Lowest predicted");
+    expect(voltageTitle(exact, 3)).toBe("Voltage in pu, exact, after the controls have acted");
+    expect(voltageTitle(result(), 3)).toBe("Voltage in pu, predicted, after the controls have acted");
+    expect(voltageTitle(exact, 2)).toBe("Voltage in pu, predicted");
   });
   test("nothing to report without convergence", () => {
     expect(values(state({ step: 2, result: diverged() }))).toEqual({
-      "Lowest voltage": "–", "Highest voltage": "–", "Buses outside limits": "–",
+      "Lowest predicted": "–", "Highest predicted": "–", "Buses outside limits": "–",
       "Convergence (model)": "1.0%", "Convergence (solver)": "No", "Mean error": "–", "Largest error": "–",
     });
     expect(values(state({ step: 3, result: diverged() }))).toMatchObject({ Settled: "–", "Matches exact loop": "–", "Regulator units moved": "–" });
@@ -124,11 +133,11 @@ describe("notices", () => {
       "This feeder has no regulators or switched capacitor banks."]);
   });
   test("state of the live model comes first, with the result still shown", () => {
-    expect(notices(state({ step: 2, status: "starting", load: 2 }))).toEqual([
-      "Starting the model. This can take a minute after a quiet period.",
+    expect(notices(state({ step: 2, status: "slow", load: 2 }))).toEqual([
+      "Waiting for the model. After a quiet period it can take a minute to start.",
       "Still showing load 1.00 and solar 1.00."]);
     expect(notices(state({ step: 2, status: "unavailable", load: 2 }))[0]).toBe("The live model is not available. The four scenarios still work.");
     expect(notices(state({ step: 2, status: "limited", load: 2 }))[0]).toBe("Too many requests. Wait a minute and try again.");
-    expect(notices(state({ status: "missing", topology: null, result: null }))).toEqual(["This feeder could not be loaded. Select it again to retry."]);
+    expect(notices(state({ status: "missing", topology: null, result: null }))).toEqual(["This feeder could not be loaded. Reload the page or select another feeder."]);
   });
 });

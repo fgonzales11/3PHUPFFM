@@ -85,5 +85,8 @@ export interface ScenarioResult {
     exactLoop: boolean;
     /** Null when neither the model nor the exact loop settles, or nothing converged. */
     matchesExact: boolean | null;
+    /** Of `vm` against the exact loop; null where `matchesExact` is, or when `vm` is its result. */
+    errMean: number | null;
+    errMax: number | null;
   };
 }

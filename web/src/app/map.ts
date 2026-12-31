@@ -1,8 +1,8 @@
-import { type GeoJSONSource, Map as MapLibreMap, NavigationControl, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type StyleSpecification } from "maplibre-gl";
+import { type GeoJSONSource, type LngLatLike, Map as MapLibreMap, NavigationControl, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type StyleSpecification } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Topology } from "../shared/types.ts";
-import { describeItem } from "./format.ts";
+import { describeItem, type Item } from "./format.ts";
 import { bounds, itemsAt, KM, toFeatures, type Features } from "./layers.ts";
 import type { Store } from "./store.ts";
 
@@ -36,7 +36,7 @@ export function createMap(container: HTMLElement, store: Store) {
   map.addControl(new ScaleControl(), "bottom-right");
 
   const popup = new Popup({ maxWidth: "320px" });
-  let selected: { x: number; y: number } | null = null;
+  let selected: Item[] | null = null;
   let shown: Topology | null = null;
   let streets: Promise<StyleSpecification> | null = null;
   let styled: "plain" | "streets" = "plain";
@@ -51,7 +51,7 @@ export function createMap(container: HTMLElement, store: Store) {
 
   map.on("click", (event) => {
     const { topology } = store.state;
-    const layers = ["controls", "devices", "buses"].filter((id) => map.getLayer(id));
+    const layers = ["controls", "devices", "buses", "lines"].filter((id) => map.getLayer(id));
     const reach = 6;
     const { x, y } = event.point;
     const hit = map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers });
@@ -60,7 +60,11 @@ export function createMap(container: HTMLElement, store: Store) {
       .filter((position) => position !== null)
       .map((position) => ({ position, distance: map.project(position).dist(event.point) }))
       .sort((a, b) => a.distance - b.distance)[0];
-    if (!topology || !nearest) return;
+    if (!topology || !hit.length) return;
+    if (!nearest) {
+      const lines = new Set(hit.map((feature) => topology.lines[feature.properties.index as number]!));
+      return open(topology, [...lines], event.lngLat);
+    }
     // Rendered positions are rounded to the tile grid: take the closest bus itself.
     const [lng, lat] = nearest.position;
     const scale = topology.geographic ? 1 : KM;
@@ -68,19 +72,23 @@ export function createMap(container: HTMLElement, store: Store) {
       const away = (c: { x: number; y: number }) => Math.hypot(c.x - lng * scale, c.y - lat * scale);
       return away(b) < away(a) ? b : a;
     });
-    selected = { x: bus.x, y: bus.y };
-    popup.setLngLat([bus.x / scale, bus.y / scale]).setDOMContent(content(topology)).addTo(map);
+    const { buses, devices } = itemsAt(topology, bus.x, bus.y);
+    open(topology, [...buses, ...devices], [bus.x / scale, bus.y / scale]);
   });
-  for (const layer of ["controls", "devices", "buses"]) {
+
+  function open(topology: Topology, items: Item[], position: LngLatLike) {
+    popup.setLngLat(position).setDOMContent(content(topology, items)).addTo(map);
+    selected = items;           // after `addTo`, which first closes an open popup
+  }
+  for (const layer of ["controls", "devices", "buses", "lines"]) {
     map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
     map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
   }
 
-  function content(topology: Topology): HTMLElement {
-    const { buses, devices } = itemsAt(topology, selected!.x, selected!.y);
+  function content(topology: Topology, items: Item[]): HTMLElement {
     const list = document.createElement("ul");
     list.className = "items";
-    for (const item of [...buses, ...devices]) {
+    for (const item of items) {
       const { title, detail } = describeItem(topology, item, store.state.result, store.state.step);
       const row = list.appendChild(document.createElement("li"));
       row.appendChild(document.createElement("strong")).textContent = title;
@@ -134,7 +142,7 @@ export function createMap(container: HTMLElement, store: Store) {
       }
     }
     draw();
-    if (selected && topology) popup.setDOMContent(content(topology));
+    if (selected && topology) popup.setDOMContent(content(topology, selected));
   });
   return map;
 }

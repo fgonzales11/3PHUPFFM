@@ -33,7 +33,8 @@ export function result(change: Partial<ScenarioResult> = {}, controls: Partial<S
     ...change,
     controls: {
       taps: [{ before: 0, after: 3 }, { before: 0, after: 0 }], banks: [{ before: false, after: true }],
-      vm: [1.0, 0.98, 1.01, 0.99, 1.02, null], settled: true, exactLoop: false, matchesExact: true, ...controls,
+      vm: [1.0, 0.98, 1.01, 0.99, 1.02, null], settled: true, exactLoop: false, matchesExact: true,
+      errMean: 0.000002, errMax: 0.0005, ...controls,
     },
   };
 }
@@ -42,5 +43,5 @@ export function result(change: Partial<ScenarioResult> = {}, controls: Partial<S
 export const diverged = (change: Partial<ScenarioResult> = {}) =>
   result({ converged: false, pConverge: 0.01, vm: Array(6).fill(null), errMean: null, errMax: null, ...change }, {
     taps: [{ before: 0, after: null }, { before: 0, after: null }], banks: [{ before: false, after: null }],
-    vm: Array(6).fill(null), settled: false, matchesExact: null,
+    vm: Array(6).fill(null), settled: false, matchesExact: null, errMean: null, errMax: null,
   });

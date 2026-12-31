@@ -61,6 +61,12 @@ describe("toFeatures", () => {
   });
 });
 
+test("a drawn line leads back to its data", () => {
+  const t = topology();
+  t.lines.push({ ...t.lines[0]!, name: "l2" });
+  expect(properties(toFeatures(t, null, 1, "worst").lines).map((p) => p.index)).toEqual([0, 1]);
+});
+
 test("itemsAt returns everything at one position", () => {
   const t = topology({ buses: [bus(0), bus(1, { x: 0 }), bus(2, { x: 0 }), bus(3)] });
   const found = itemsAt(t, 0, 0);
@@ -81,12 +87,28 @@ describe("describeItem", () => {
 
   test("buses", () => {
     expect(describeItem(t, t.buses[0]!, result(), 1)).toEqual({ title: "bus 0", detail: "Bus, 12.47 kV, phases A, B, C" });
-    expect(describeItem(t, t.buses[1]!, result(), 2).detail).toBe("Bus, 12.47 kV, A 0.9900, B 1.0600, C no voltage");
+    expect(describeItem(t, t.buses[1]!, result(), 2).detail).toBe("Bus, 12.47 kV. Predicted: A 0.9900 pu, B 1.0600 pu, C no voltage");
   });
   test("a split-phase service names its legs", () => {
     const service = bus(0, { kv: 0.208, phases: [1, 2], split: true });
     expect(describeItem(t, service, result(), 1).detail).toBe("Bus, 120/240 V service, legs 1, 2");
-    expect(describeItem(t, service, result(), 2).detail).toBe("Bus, 120/240 V service, leg 1 1.0000, leg 2 0.9400");
+    expect(describeItem(t, service, result(), 2).detail).toBe("Bus, 120/240 V service. Predicted: leg 1 1.0000 pu, leg 2 0.9400 pu");
+  });
+  test("voltages of the exact loop", () => {
+    expect(describeItem(t, t.buses[0]!, result({}, { exactLoop: true }), 3).detail).toBe(
+      "Bus, 12.47 kV. Exact: A 1.0000 pu, B 0.9800 pu, C 1.0100 pu");
+  });
+  test("lines and switches", () => {
+    const [line] = t.lines;
+    expect(describeItem(t, line!, result(), 2)).toEqual({ title: "l1", detail: "Line, 0.5 km, phases A, B, C" });
+    expect(describeItem(t, { ...line!, km: 0, phases: [2] }, null, 1).detail).toBe("Closed switch, phase B");
+  });
+  test("power follows the scenario", () => {
+    const scaled = result({ load: 1.3, solar: 0.2 });
+    expect(say(4, 2, scaled).detail).toBe("Load, 16 kW, 5.2 kvar, phase A");
+    expect(say(3, 1, scaled).detail).toBe("Capacitor bank, 300 kvar, phases A, B, C");
+    const pv = { kind: "pv", name: "s", bus: 1, phases: [1], kw: 5 } as const;
+    expect(describeItem(t, { ...pv, phases: [1] }, scaled, 1).detail).toBe("PV, 1 kW, phase A");
   });
   test("equipment", () => {
     expect(say(4, 1)).toEqual({ title: "d", detail: "Load, 12 kW, 4 kvar, phase A" });

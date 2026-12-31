@@ -8,7 +8,7 @@ page, and one container runs the Python package from this repository.
 |---|---|
 | 1 Network Model | Lines, transformers, loads, PV, regulators, capacitor banks, and load by phase |
 | 2 Power Flow | Predicted voltages, the predicted chance of convergence, and the error against the exact solver |
-| 3 Controls | Where the model predicts regulators and capacitor banks settle, and whether the exact control loop agrees |
+| 3 Controls | Where the model predicts regulators and capacitor banks settle, whether the exact control loop agrees, and the voltage error against it |
 
 Eleven feeders come from SMART-DS, a synthetic dataset placed on real streets;
 they are not a utility's network. The other ten are generated feeders for other
@@ -17,8 +17,8 @@ voltage systems, drawn without a street map because they have no location.
 The four scenarios in the menu are files computed in advance, so they work while
 the container is asleep. Moving a slider asks the live model. Load goes from 0
 to 10 times the saved value, solar from 0 to 2 times. The mark on the load
-slider is where the exact solver stops converging. Beyond it the page shows no
-voltages.
+slider is roughly where the exact solver stops converging with solar at 1.
+Where the solver does not converge, the page shows no voltages.
 
 ## Run it locally
 
@@ -55,10 +55,14 @@ cd .. && PYTHONPATH=model:web model/.venv/bin/python -m pytest web/service/tests
 
 Only use pickle files you trust: opening one can run code.
 
-1. Put the pickle in `networks/examples/`. It needs a `bus_geo` table with `x`
-   and `y` for every bus. `line_geo` is optional and gives lines their route.
-2. Add a line to `feeders.json`. Set `geographic` to `true` if `x` and `y` are
-   longitude and latitude, or to `false` if they are kilometres.
+1. Put the pickle in `networks/examples/`. It needs a `bus_geo` table with a
+   position for every bus: columns `Longitude` and `Latitude` for a real
+   location, or `x` and `y` in kilometres. A real location can also have a
+   `line_geo` table whose `coords` column gives lines their route.
+2. Add a line to `feeders.json`. Set `geographic` to `true` for longitude and
+   latitude, or to `false` for kilometres. The page describes `geographic`
+   feeders as SMART-DS data; change that text in `src/app/format.ts` if yours
+   is not.
 3. If the pickle is in another folder, add its path to `.dockerignore` in the
    repository root. Nothing reaches the container image unless it is listed
    there.
@@ -90,7 +94,11 @@ are set in `cloudflare.config.ts` and `src/worker/index.ts`:
 - There is at most one container (`standard-2`: 1 vCPU, 6 GiB of memory).
 - It goes to sleep after 5 minutes without a request.
 - Each visitor address can make 60 requests a minute.
+- At most four requests wait for the model. When more come, the oldest is
+  turned away.
 - Results are cached for a day, so a repeated scenario does not run the model.
+  The local server does not cache, so check this after the first deployment:
+  the same slider setting should answer much faster the second time.
 
 A container that never sleeps would cost about $41 a month if idle and about
 $92 at full load. Requests, logs and network traffic are billed separately

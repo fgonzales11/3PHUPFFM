@@ -118,7 +118,7 @@ input[type="radio"] { accent-color: var(--signal); margin: 0; }
 #map-area { position: relative; flex: 1; min-height: 0; background: #f3f5f4; color-scheme: light; }
 #map { position: absolute; inset: 0; font: inherit; }
 [data-status="loading"] #map-area::before,
-[data-status="starting"] #map-area::before {
+[data-status="slow"] #map-area::before {
   content: "Updating";
   position: absolute;
   z-index: 2;

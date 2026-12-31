@@ -107,13 +107,13 @@ test("a change of feeder never shows one feeder's result on another", async () =
   expect(new Set(seen)).toEqual(new Set([`${OTHER} ${OTHER}`]));
 });
 
-test("a slow start is announced after 2 seconds", async () => {
+test("a slow answer is announced after 2 seconds", async () => {
   const { api, store } = await ready();
   store.setScenario(2, 1);
   await vi.advanceTimersByTimeAsync(250 + 1999);
   expect(store.state.status).toBe("loading");
   await vi.advanceTimersByTimeAsync(1);
-  expect(store.state.status).toBe("starting");
+  expect(store.state.status).toBe("slow");
   api[0]!.answer(Response.json(result({ load: 2 })));
   await settle();
   expect(store.state.status).toBe("ready");

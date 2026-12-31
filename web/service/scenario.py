@@ -41,11 +41,9 @@ def run(model, feeder, load, solar):
             exact, _, converged, _ = cci_solve(feeder, feeder.base_voltage(source), powers)
         controls = _controls(model, feeder, powers, source, terminal, converged)
     result = {"feeder": feeder.name, "load": load, "solar": solar, "pConverge": round(out["p_converge"], 5),
-              "converged": bool(converged), "vm": [None] * len(terminal), "errMean": None, "errMax": None}
+              "converged": bool(converged), "vm": [None] * len(terminal), **_errors()}
     if converged:
-        live = terminal[terminal >= 0]
-        error = np.abs(np.abs(out["V"][live]) - np.abs(exact[live]))
-        result.update(vm=_magnitudes(out["V"], terminal), errMean=_number(error.mean(), 8), errMax=_number(error.max(), 8))
+        result.update(vm=_magnitudes(out["V"], terminal), **_errors(out["V"], exact, terminal))
     return {**result, "controls": controls}
 
 
@@ -57,14 +55,25 @@ def _controls(model, feeder, powers, source, terminal, converged):
     if exact is None or not exact.converged:
         return {"taps": [{"before": int(t), "after": None} for t in saved.tap],
                 "banks": [{"before": bool(c), "after": None} for c in saved.cap],
-                "vm": [None] * len(terminal), "settled": False, "exactLoop": False, "matchesExact": None}
+                "vm": [None] * len(terminal), "settled": False, "exactLoop": False, "matchesExact": None, **_errors()}
     out = predict_settled(model, feeder, powers, source)
     settled = bool(out["settled"])
     agrees = settled == exact.settled and bool(out["state"].same(exact.state))
+    comparable = settled or exact.settled
+    errors = _errors(out["V"], exact.voltage, terminal) if comparable and not out["exact"] else _errors()
     return {"taps": [{"before": int(a), "after": int(b)} for a, b in zip(saved.tap, out["state"].tap)],
             "banks": [{"before": bool(a), "after": bool(b)} for a, b in zip(saved.cap, out["state"].cap)],
             "vm": _magnitudes(out["V"], terminal), "settled": settled, "exactLoop": bool(out["exact"]),
-            "matchesExact": agrees if settled or exact.settled else None}
+            "matchesExact": agrees if comparable else None, **errors}
+
+
+def _errors(predicted=None, exact=None, terminal=None):
+    """Mean and largest error of the voltage magnitude in pu; without voltages, None."""
+    if predicted is None:
+        return {"errMean": None, "errMax": None}
+    live = terminal[terminal >= 0]
+    error = np.abs(np.abs(predicted[live]) - np.abs(exact[live]))
+    return {"errMean": _number(error.mean(), 8), "errMax": _number(error.max(), 8)}
 
 
 def _number(value, digits):

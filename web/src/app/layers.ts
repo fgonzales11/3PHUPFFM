@@ -26,12 +26,12 @@ export function toFeatures(topology: Topology, result: ScenarioResult | null, st
   const point = (bus: Bus): Point => ({ type: "Point", coordinates: place(topology, bus.x, bus.y) });
   const vm = result && step > 1 ? voltages(result, step) : null;
 
-  const lines = topology.lines.map((line) => {
+  const lines = topology.lines.map((line, index) => {
     const ends = [at.get(line.from)!, at.get(line.to)!];
     const route = line.path.length ? line.path : ends.map((bus) => [bus.x, bus.y] as const);
     return feature<LineString>(
       { type: "LineString", coordinates: route.map(([x, y]) => place(topology, x, y)) },
-      { phases: line.phases.length, service: ends[0]!.kv < 1 });
+      { index, phases: line.phases.length, service: ends[0]!.kv < 1 });
   });
 
   const buses = topology.buses.map((bus) => {

@@ -15,7 +15,7 @@ export interface State {
   step: Step;
   phase: Phase;
   /** Of the live model, or "missing" when the files of a feeder cannot be loaded. */
-  status: "ready" | "loading" | "starting" | "unavailable" | "limited" | "missing";
+  status: "ready" | "loading" | "slow" | "unavailable" | "limited" | "missing";
 }
 
 export type Store = ReturnType<typeof createStore>;
@@ -93,7 +93,7 @@ export function createStore(fetcher: typeof fetch) {
         return;
       }
       timers.push(setTimeout(() => {
-        timers.push(setTimeout(() => update({ status: "starting" }), SLOW_MS));
+        timers.push(setTimeout(() => update({ status: "slow" }), SLOW_MS));
         const query = new URLSearchParams({ feeder: state.feeder, load: String(load), solar: String(solar) });
         const answer = read<ScenarioResult>(`/api/scenario?${query}`, signal);
         void apply(signal, answer.then((result) => ({ result })), (error) =>

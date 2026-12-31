@@ -153,7 +153,7 @@ def _connected(net, x, y):
 
 def _lines(entry, net):
     route = {}
-    if entry.geographic:
+    if entry.geographic and "line_geo" in net:
         for index, coords in net["line_geo"]["coords"].groupby(level=0).first().items():
             route[index] = [[round(float(x), 6), round(float(y), 6)] for x, y in coords]
     lines = [{

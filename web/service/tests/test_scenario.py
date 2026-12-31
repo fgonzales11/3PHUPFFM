@@ -34,6 +34,7 @@ def test_beyond_limit_is_valid_json():
     json.dumps(r, allow_nan=False)
     assert not r["converged"] and r["pConverge"] < 0.5
     assert set(r["vm"]) == {None} and r["errMean"] is None and r["errMax"] is None
+    assert r["controls"]["errMean"] is None and r["controls"]["errMax"] is None
     assert set(r["controls"]["vm"]) == {None} and r["controls"]["matchesExact"] is None
     assert not r["controls"]["settled"]
     assert all(b["after"] is None for b in r["controls"]["banks"])
@@ -42,6 +43,7 @@ def test_beyond_limit_is_valid_json():
 def test_disagreement_keeps_voltages():
     r = result(ALARM, 0.4, 1)
     assert r["converged"] and r["pConverge"] < 0.5 and r["errMax"] is not None and r["controls"]["exactLoop"]
+    assert r["controls"]["errMean"] is None and r["controls"]["errMax"] is None     # exact, not predicted
 
 
 def test_controls_act():
@@ -52,6 +54,12 @@ def test_controls_act():
     assert controls["settled"] and controls["matchesExact"]
     assert [t["after"] for t in controls["taps"]] == exact.state.tap.tolist()
     assert [b["after"] for b in controls["banks"]] == exact.state.cap.tolist()
+    predicted = predict_settled(MODEL, f, f.baseline_powers, f.baseline_source)["V"]
+    live = np.unique(f.buses["bus_terminal"][f.buses["bus_phase"] > 0])
+    error = np.abs(np.abs(predicted) - np.abs(exact.voltage))[live[live >= 0]]
+    assert 0 < error.max() < 0.005
+    assert controls["errMean"] == pytest.approx(error.mean(), abs=2e-5)
+    assert controls["errMax"] == pytest.approx(error.max(), abs=2e-5)
 
 
 def test_unsettled_controls_are_reported():
