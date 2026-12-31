@@ -1,4 +1,4 @@
-# Build context: the repository root. Dockerfile.dockerignore lists what it may contain.
+# Build context: the repository root. .dockerignore there lists what it may contain.
 FROM python:3.12-slim
 
 WORKDIR /app

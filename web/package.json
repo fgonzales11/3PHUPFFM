@@ -1,0 +1,28 @@
+{
+  "name": "threephupffm-viewer",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "data": "cd .. && PYTHONPATH=model:web model/.venv/bin/python -m service.build_static",
+    "dev": "cf dev",
+    "build": "cf build",
+    "test": "vitest run",
+    "typecheck": "cf workers types && tsc --noEmit"
+  },
+  "dependencies": {
+    "maplibre-gl": "6.23.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "cf": "1.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "ws": "8.23.4"
+  }
+}

@@ -1,4 +1,6 @@
-# Nothing enters the image unless it is listed here.
+# For web/service/Dockerfile. Nothing reaches Docker unless it is listed here. The file has
+# to be in the repository root: `cf` pipes the Dockerfile, so Docker reads no ignore file
+# next to it.
 *
 !model/threephupffm/*.py
 !model/checkpoints/3phupffm-v0.4.0rc2.pt

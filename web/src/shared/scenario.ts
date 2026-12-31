@@ -1,0 +1,44 @@
+import feeders from "../../feeders.json";
+import presets from "../../presets.json";
+
+export interface Scenario {
+  feeder: string;
+  /** Multiples of the saved load and solar power, in steps of `STEP`. */
+  load: number;
+  solar: number;
+}
+
+export type PresetKey = keyof typeof presets;
+
+export const FEEDERS = feeders;
+export const PRESETS: Record<PresetKey, { label: string; load: number; solar: number }> = presets;
+export const MAX_LOAD = 10;
+export const MAX_SOLAR = 2;
+export const STEP = 0.05;
+
+const names = new Set(feeders.map((feeder) => feeder.name));
+
+/** A scenario from query parameters, or the reason it cannot be run. */
+export function parseScenario(params: URLSearchParams): Scenario | { status: 400 | 404; error: string } {
+  const feeder = params.get("feeder") ?? "";
+  if (!names.has(feeder)) return { status: 404, error: "Unknown feeder" };
+  const load = multiple(params.get("load"), MAX_LOAD);
+  const solar = multiple(params.get("solar"), MAX_SOLAR);
+  if (load === null) return { status: 400, error: `Load must be 0 to ${MAX_LOAD} in steps of ${STEP}` };
+  if (solar === null) return { status: 400, error: `Solar must be 0 to ${MAX_SOLAR} in steps of ${STEP}` };
+  return { feeder, load, solar };
+}
+
+export function presetOf({ load, solar }: Pick<Scenario, "load" | "solar">): PresetKey | null {
+  const found = Object.entries(PRESETS).find(([, preset]) => preset.load === load && preset.solar === solar);
+  return found ? (found[0] as PresetKey) : null;
+}
+
+/** Whole steps, so that 0.15000000000000002 is 0.15. */
+export const toStep = (value: number) => Math.round(value / STEP) / (1 / STEP);
+
+function multiple(text: string | null, max: number): number | null {
+  if (!text || !/^\d+(\.\d+)?$/.test(text)) return null;
+  const value = Number(text);
+  return value <= max && Math.abs(value - toStep(value)) < 1e-9 ? toStep(value) : null;
+}
