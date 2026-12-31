@@ -1,18 +1,31 @@
 # Feeder viewer
 
-A web page that shows 21 distribution feeders on a map and runs 3PHUPFFM on
-them for any load and solar setting. It runs on Cloudflare: a Worker serves the
-page, and one container runs the Python package from this repository.
+A web page that lists 1,031 distribution networks, shows each on a map and runs
+3PHUPFFM on it for any load and solar setting. It runs on Cloudflare: a Worker
+serves the page, and one container runs the Python package from this repository.
 
-| Step | What it shows |
+| Page | What it shows |
 |---|---|
-| 1 Network Model | Lines, transformers, loads, PV, regulators, capacitor banks, and load by phase |
-| 2 Power Flow | Predicted voltages, the predicted chance of convergence, and the error against the exact solver |
-| 3 Controls | Where the model predicts regulators and capacitor banks settle, whether the exact control loop agrees, and the voltage error against it |
+| 1 Network Model List | All networks with their size, to filter, sort and open |
+| 2 Network Model Viewer | Lines, transformers, loads, PV, regulators, capacitor banks, and load by phase |
+| 3 Power Flow | Predicted voltages, the predicted chance of convergence, and the error against the exact solver |
+| 4 Controls | Where the model predicts regulators and capacitor banks settle, whether the exact control loop agrees, and the voltage error against it |
+| 5 Results | Predicted and calculated values side by side for every bus, line, transformer, regulator, capacitor bank, load and PV unit |
 
-Eleven feeders come from SMART-DS, a synthetic dataset placed on real streets;
-they are not a utility's network. The other ten are generated feeders for other
-voltage systems, drawn without a street map because they have no location.
+The networks come in three categories:
+
+- **Example**: ten generated networks, one for each of ten voltage systems.
+- **SMART-DS**: eleven feeders from a synthetic dataset placed on real streets.
+  They are not a utility's network.
+- **Generated**: the other 1,010 networks of `networks/synthetic_v05/`. Like the
+  examples they have no location, so they are drawn without a street map.
+
+The model predicts voltages. The predicted currents and powers on the Results
+page are worked out from those voltages, so a small voltage error can become a
+larger current error on a short line. Closed switches are not listed there,
+because they have no impedance to work a current out from. Where the page fell
+back to the exact control loop, nothing was predicted and those columns are
+empty.
 
 The four scenarios in the menu are files computed in advance, so they work while
 the container is asleep. Moving a slider asks the live model. Load goes from 0
@@ -34,8 +47,8 @@ npm run data
 npm run dev
 ```
 
-`npm run data` writes the feeder files to `web/public/feeders/`, which git
-ignores. Run it again after a change to the feeders, the scenarios or the model.
+`npm run data` writes about 5,200 files (210 MB) to `web/public/feeders/`, which
+git ignores. It uses eight processes and takes a minute or two. Run it again after a change to the feeders, the scenarios or the model.
 `npm run dev` builds the container image, which downloads PyTorch the first
 time, and then prints the local address.
 
@@ -51,7 +64,7 @@ npm run typecheck
 cd .. && PYTHONPATH=model:web model/.venv/bin/python -m pytest web/service/tests
 ```
 
-## Add a feeder
+## Add a network
 
 Only use pickle files you trust: opening one can run code.
 
@@ -59,15 +72,19 @@ Only use pickle files you trust: opening one can run code.
    position for every bus: columns `Longitude` and `Latitude` for a real
    location, or `x` and `y` in kilometres. A real location can also have a
    `line_geo` table whose `coords` column gives lines their route.
-2. Add a line to `feeders.json`. Set `geographic` to `true` for longitude and
+2. Add a line to `feeders.json` with its category and sub-set. Set `geographic` to `true` for longitude and
    latitude, or to `false` for kilometres. The page describes `geographic`
    feeders as SMART-DS data; change that text in `src/app/format.ts` if yours
    is not.
 3. If the pickle is in another folder, add its path to `.dockerignore` in the
    repository root. Nothing reaches the container image unless it is listed
    there.
-4. Update the number of feeders in `service/tests/test_registry.py`, then run
+4. Update the number of networks in `service/tests/test_registry.py`, then run
    `npm run data` and the tests.
+
+`generated.json` lists the sets of generated networks. Each set stands for the
+ten files `<name>_000.pkl` to `<name>_009.pkl` in `networks/synthetic_v05/`,
+without those that `feeders.json` already lists.
 
 The scenarios are in `presets.json`.
 

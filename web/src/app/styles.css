@@ -87,6 +87,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   max-width: calc(100vw - 24px);
   max-height: min(420px, 60dvh);
   overflow-y: auto;
+  scroll-padding-top: 36px;    /* the group heading stays on top */
   padding: 4px 0;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -134,14 +135,16 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .table > p { margin: 0; padding: 24px 16px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-th { position: sticky; top: 0; z-index: 1; padding: 0 16px; background: var(--panel); text-align: left; font-weight: 500; color: var(--quiet); }
-th button { padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 500; text-align: inherit; cursor: pointer; }
+th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--panel); text-align: left; font-weight: 500; color: var(--quiet); }
+th:not(:has(button)) { padding: 0 16px; }
+th button { width: 100%; padding: 8px 16px; border: 0; background: none; color: inherit; font: inherit; font-weight: 500; text-align: inherit; cursor: pointer; }
 th button:hover, [aria-sort] button { color: var(--text); }
 [aria-sort="ascending"] button::after { content: " ▲"; font-size: 10px; }
 [aria-sort="descending"] button::after { content: " ▼"; font-size: 10px; }
 td { padding: 6px 16px; border-bottom: 1px solid var(--panel); overflow-wrap: anywhere; }
 tbody tr:hover { background: var(--panel); }
 .number { text-align: right; white-space: nowrap; }
+#list td:nth-child(-n + 2) { white-space: nowrap; }
 td button { padding: 2px 12px; border: 1px solid var(--signal); border-radius: 4px; background: none; color: var(--signal); font: inherit; cursor: pointer; }
 td button:hover { background: var(--signal); color: var(--ground); }
 
@@ -241,7 +244,11 @@ input[type="radio"] { accent-color: var(--signal); margin: 0; }
   #tiles { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   #tiles div { border-bottom: 1px solid var(--line); }
   #map-area { flex: none; }
-  .dataset, #feeder { flex: 1; width: 100%; min-width: 0; }
+  .dataset { flex: 1 1 100%; min-width: 0; }
+  #feeder { flex: 1; width: 0; min-width: 0; }
+  #feeder-list { left: 0; width: auto; max-width: none; }
+  td, th:not(:has(button)) { padding-inline: 12px; white-space: nowrap; }
+  th button { padding-inline: 12px; white-space: nowrap; }
   .table { max-height: 80dvh; }
   #map { position: relative; height: 70dvh; min-height: 360px; }
   #legend { position: static; max-width: none; border-radius: 0; }

@@ -66,7 +66,7 @@ export function createResults(section: HTMLElement, store: Store) {
     const found = rows.filter(({ cells }) => matches(String(cells[0])));
     table.show(columns, found, rows.length ? "No name matches this search." : empty);
     const count = (value: number) => value.toLocaleString("en-US");
-    status.textContent = `${found.length === rows.length ? "" : `${count(found.length)} of `}${count(rows.length)} rows`;
+    status.textContent = `${found.length === rows.length ? "" : `${count(found.length)} of `}${count(rows.length)} ${rows.length === 1 ? "row" : "rows"}`;
     note.textContent = rows.length ? text : "";
   }
 
