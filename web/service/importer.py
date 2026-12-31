@@ -31,7 +31,7 @@ MAX_BYTES = 50_000_000              # of one upload
 MAX_FILES = 500
 MAX_UNPACKED_BYTES = 300_000_000
 MAX_UNPACKED_FILES = 5_000
-MAX_TERMINALS = 20_000              # one per phase of a bus
+MAX_TERMINALS = 20_000              # one per phase or neutral of a bus
 MAX_NOTES = 50
 SECONDS = 90
 FORMATS = {".dss": "OpenDSS", ".m": "MATPOWER", ".mat": "MATPOWER", ".raw": "PSS/E", ".dgs": "PowerFactory",
@@ -233,7 +233,7 @@ def read(path: Path, folder: Path) -> tuple[dict, list[str]]:
         notes = [str(item.message) for item in caught if issubclass(item.category, ConversionWarning)]
     if len(net["bus"]) > 2 * MAX_TERMINALS:
         raise ImportProblem(f"{path.name} is too large for this page, which takes {MAX_TERMINALS:,} terminals "
-                            "(one per phase of a bus)")
+                            "(one per phase or neutral of a bus)")
     net = complete(net)
     result = check(net)
     if not result["solved"]:
@@ -393,6 +393,8 @@ def main(folder: Path, target: Path) -> dict:
         if len(notes) > MAX_NOTES:
             notes[MAX_NOTES:] = [f"And {len(notes) - MAX_NOTES} more."]
         return {"label": label(path, folder), "subset": FORMATS[path.suffix.lower()], "notes": notes}
+    except MemoryError:                                    # compact networks need the most
+        return {"error": "The network needs more memory than this page can give it"}
     except Exception as error:
         if not isinstance(error, ValueError) or not str(error):
             traceback.print_exc()

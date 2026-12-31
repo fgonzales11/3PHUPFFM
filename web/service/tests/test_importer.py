@@ -229,3 +229,9 @@ def test_no_generation_is_plain_zero():
     tables, about = importer.load(request({"a.dss": SCRIPT.encode()}))
     t = build_topology(Entry("import-x", "a", "Imported", "OpenDSS", None, False), build_network(tables, "import-x"))
     assert json.dumps(t["totals"]["pvKw"]) == "0.0"
+
+
+def test_too_little_memory_is_said_plainly(tmp_path, monkeypatch):
+    (tmp_path / "a.dss").write_text(SCRIPT)
+    monkeypatch.setattr(importer, "read", lambda *_: (_ for _ in ()).throw(MemoryError()))
+    assert importer.main(tmp_path, tmp_path / "out.pkl")["error"] == "The network needs more memory than this page can give it"
