@@ -108,7 +108,9 @@ The file suffix selects the format:
 | OpenDSS script (the main file, usually `Master.dss`) | `.dss` | unbalanced |
 | CIM (IEC 61970/61968) feeder in one file, as OpenDSS and GridAPPS-D export it | `.xml`, `.rdf` | unbalanced |
 | CIM exchange model (CGMES) in several files | folder or `.zip` | balanced: loads are split equally |
-| CYME study saved as SQLite | `.db`, `.sqlite`, `.sqlite3` | unbalanced |
+| CYME database: Access or SQLite | `.mdb`, `.db`, `.sqlite`, `.sqlite3` | unbalanced |
+| CYME self-contained study | `.sxst` | unbalanced |
+| CYME text export (network, equipment and load file) | folder or any of its `.txt` files | unbalanced |
 | PowerFactory DGS export (text) | `.dgs` | unbalanced |
 | multiconductor or SMART-DS network | `.pkl`, `.pickle` | unbalanced |
 | MATPOWER case | `.m`, `.mat` | balanced: loads are split equally |
@@ -129,6 +131,15 @@ represented stops the conversion. In particular:
 * Voltage-controlled generators are fixed at the power that a balanced power
   flow gives them. Transmission cases with many of them can fail the check.
   The model is trained on distribution feeders.
+
+### CYME
+
+All three kinds of file give the same network. A text export must be in SI units
+and in a folder of its own; its files are recognised by their content, not their
+names. `--network` chooses the feeder when a study holds several. Regulators on a
+fixed tap or with line-drop compensation keep their saved taps. Loads on a phase
+that their section does not have are left out, with their power in the warning.
+Access files must be in the 2000-2003 format (`.mdb`, not `.accdb`).
 
 ### CIM
 

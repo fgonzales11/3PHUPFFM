@@ -1,12 +1,12 @@
 """CYME studies: a small one written here, and the IEEE 123-node feeder against its published data."""
 
-from pathlib import Path
 import sqlite3
 
 import numpy as np
 import pytest
 
 from networks.converter import ConversionError, ConversionWarning, check, from_multiconductor
+from networks.converter.builder import Builder
 from networks.converter.cyme import from_cyme
 
 pytestmark = pytest.mark.filterwarnings("ignore::networks.converter.ConversionWarning")
@@ -51,7 +51,7 @@ def sequence_line(name, r1, x1, r0, x0, b):
                 ZeroSequenceShuntSusceptance=b, PosSeqShuntConductance=0, ZeroSequenceShuntConductance=0)
 
 
-def transformer(name, equipment, code=3, **values):
+def transformer(name, equipment, code=0, **values):
     return dict(NET, DeviceNumber=name, EquipmentId=equipment, TransformerConnection=code, Status=0, PhaseShift=0,
                 NormalFeedingNodeId="", PrimaryTapSettingPercent=100, SecondaryTapSettingPercent=100,
                 PrimaryGroundingResistance=0, PrimaryGroundingReactance=0, SecondaryGroundingResistance=0,
@@ -197,9 +197,25 @@ def test_a_transformer_may_be_drawn_from_its_secondary(convert, phasors):
 
 def test_delta_wye_transformer_lags_by_thirty_degrees(convert, phasors):
     tables = study()
-    tables["CYMTRANSFORMER"] = [transformer("xfm", "t", 7)]
+    tables["CYMTRANSFORMER"] = [transformer("xfm", "t", 1)]
     tables["CYMCUSTOMERLOAD"] = [customer("n3load", 7, 0, 1, 0)]
     assert np.degrees(np.angle(phasors(convert(tables))["N3", 1])) == pytest.approx(-30, abs=.05)
+
+
+CONNECTIONS = {0: ("yn", "yn"), 1: ("d", "yn"), 2: ("d", "d"), 3: ("y", "y"), 6: ("yn", "d"), 7: ("d", "y"),
+               8: ("y", "d"), 9: ("yn", "y"), 10: ("y", "yn")}
+
+
+@pytest.mark.parametrize("code, expected", CONNECTIONS.items())
+def test_transformer_connection_codes(convert, monkeypatch, code, expected):
+    """Codes 0 and 3 are Yg_Yg and Y_Y where one study is at hand as database and as XML."""
+    seen = []
+    build = Builder.transformer
+    monkeypatch.setattr(Builder, "transformer", lambda *args, **kwargs: seen.append(args[4:6]) or build(*args, **kwargs))
+    tables = study()
+    tables["CYMTRANSFORMER"] = [transformer("xfm", "t", code)]
+    convert(tables)
+    assert seen == [expected]
 
 
 def test_capacitor_rating_is_moved_to_the_bus_voltage(convert):
@@ -254,6 +270,41 @@ def test_alternative_loads_are_not_added_up(convert, column, option):
         convert(tables, **{option: 3})
 
 
+def test_loads_of_different_years_for_different_customers_belong_together(convert):
+    tables = study()
+    for row, year in zip(tables["CYMCUSTOMERLOAD"], (2002, 2008)):
+        row["LoadYear"] = year
+    assert convert(tables)["asymmetric_load"].p_mw.sum() == pytest.approx(.38)
+
+
+def test_the_case_of_the_column_names_does_not_matter(convert, phasors):
+    tables = study()
+    regulator(tables)
+    lower = {table: [{column.lower(): value for column, value in row.items()} for row in rows]
+             for table, rows in tables.items()}
+    expected = phasors(convert(tables))
+    assert abs(phasors(convert(lower)) - expected).max() < 1e-9
+
+
+def test_loads_on_phases_that_their_section_lacks_are_left_out_loudly(convert):
+    tables = study()
+    tables["CYMSECTION"].append(dict(NET, SectionId="s4", FromNodeId="N2", ToNodeId="N4", Phase=2))
+    add_device(tables, "CYMLOAD", "s4", 20, 2, dict(NET, DeviceNumber="lateral", ConnectionConfiguration=0, Status=0))
+    tables["CYMCUSTOMERLOAD"] += [customer("lateral", phase, 0, power, 1) for phase, power in ((1, 14), (2, 20), (3, 0))]
+    with pytest.warns(ConversionWarning, match=r"14 kW.*phases that their section does not have.*lateral") as record:
+        load = convert(tables)["asymmetric_load"]
+    assert load[load.name == "lateral"][["from_phase", "p_mw"]].values.tolist() == [[2, .02]]
+    assert sum("does not have" in str(item.message) for item in record) == 1
+
+
+def test_a_fixed_tap_is_kept(convert):
+    tables = study()
+    regulator(tables)
+    tables["CYMREGULATOR"][0]["SettingOption"] = 2
+    with pytest.warns(ConversionWarning, match="fixed tap.*reg"):
+        assert len(convert(tables)["controller"]) == 0
+
+
 def test_line_drop_compensation_keeps_the_saved_taps(convert, phasors):
     tables = study()
     regulator(tables, resistance=3)
@@ -273,18 +324,13 @@ def test_source_impedance_is_optional(convert, phasors):
 
 # ---- IEEE 123 nodes: a real CYME study against the published network ---------------------
 
-MULTICONDUCTOR = Path(__file__).resolve().parents[4] / "multiconductor"          # a sibling checkout
-IEEE123 = MULTICONDUCTOR / "tutorials" / "CYMEDB-IEEE123.db"
-REFERENCE = MULTICONDUCTOR / "multiconductor" / "addons" / "ieee" / "ieee123.pkl"
 TAPS = {"reg1a_1": 7, "reg1a_2": 7, "reg1a_3": 7, "reg2a_1": -1, "reg3a_1": 0, "reg3c_3": -1, "reg4a_1": 8,
         "reg4b_2": 1, "reg4c_3": 5}
 
 
 @pytest.fixture
-def ieee123():
-    if not (IEEE123.is_file() and REFERENCE.is_file()):
-        pytest.skip("multiconductor checkout not found")
-    return from_cyme(IEEE123)
+def ieee123(sibling):
+    return from_cyme(sibling("multiconductor/tutorials/CYMEDB-IEEE123.db"))
 
 
 def test_ieee123_is_an_unbalanced_feeder(ieee123):
@@ -294,13 +340,13 @@ def test_ieee123_is_an_unbalanced_feeder(ieee123):
     assert load.groupby("from_phase").p_mw.sum().tolist() == pytest.approx([1.42, .915, 1.155])      # as published
     report = check(ieee123)
     assert report["solved"]
-    assert (report["buses"], report["partial_buses"]) == (222, 117)
+    assert (report["buses"], report["partial_buses"]) == (221, 117)
     assert report["unbalance_percent"] == pytest.approx(1.08, abs=.01)
 
 
-def test_ieee123_voltages_match_the_reference(ieee123, phasors):
+def test_ieee123_voltages_match_the_reference(ieee123, phasors, sibling):
     """The bundled reference has PV, ZIP loads, other taps and two other line lengths; align those."""
-    ref = from_multiconductor(REFERENCE)
+    ref = from_multiconductor(sibling("multiconductor/multiconductor/addons/ieee/ieee123.pkl"))
     ref["asymmetric_sgen"]["in_service"] = False
     for name, tap in TAPS.items():
         ref["trafo1ph"].loc[ref["trafo1ph"].index[ref["trafo1ph"].name == name][1], "vn_kv"] = 2.401777 * (1 + tap * .00625)
@@ -310,6 +356,7 @@ def test_ieee123_voltages_match_the_reference(ieee123, phasors):
         ref["line"].loc[[end == pair for end in ends], "length_km"] *= factor
     ours, theirs = phasors(ieee123), phasors(ref)
     theirs.index = theirs.index.set_levels(theirs.index.levels[0].astype(str), level=0)
-    common = [key for key in ours.keys().intersection(theirs.keys()) if key[0] != "610"]     # other connection there
+    # The reference has a wye - wye bank at 610; published, and in CYME, is delta - delta.
+    common = [key for key in ours.keys().intersection(theirs.keys()) if key[0] != "610"]
     assert len(common) == 259
     assert max(abs(ours[key] - theirs[key]) for key in common) < 1e-3
