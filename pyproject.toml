@@ -66,5 +66,5 @@ include = ["threephupffm*"]
 exclude = ["examples*", "samples*", "checkpoints*", "tests*"]
 
 [tool.pytest.ini_options]
-testpaths = ["model/tests", "networks/converter/tests"]
-pythonpath = ["model", "."]
+testpaths = ["model/tests", "networks/converter/tests", "web/service/tests"]
+pythonpath = ["model", ".", "web"]

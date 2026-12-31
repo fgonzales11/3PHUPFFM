@@ -1,0 +1,15 @@
+# For web/service/Dockerfile. Nothing reaches Docker unless it is listed here. The file has
+# to be in the repository root: `cf` pipes the Dockerfile, so Docker reads no ignore file
+# next to it.
+*
+!model/threephupffm/*.py
+!model/checkpoints/3phupffm-v0.4.0rc2.pt
+!web/feeders.json
+!web/generated.json
+!web/presets.json
+!web/service/*.py
+!web/service/requirements.txt
+!networks/examples/*.pkl
+!networks/ieee/*.pkl
+!networks/synthetic_v06/*.pkl
+!networks/converter/*.py

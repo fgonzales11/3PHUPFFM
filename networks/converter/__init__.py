@@ -36,7 +36,8 @@ from .builder import PLAUSIBLE_PU, ConversionError, ConversionWarning, warn
 
 # name: (file suffixes, reader)
 FORMATS = {
-    "cyme": ((".db", ".sqlite", ".sqlite3"), "cyme.from_cyme"),
+    "cim": ((".xml", ".rdf", ".zip"), "cim.from_cim"),
+    "cyme": ((".db", ".sqlite", ".sqlite3", ".mdb", ".sxst", ".txt"), "cyme.from_cyme"),
     "matpower": ((".m", ".mat"), "matpower.from_matpower"),
     "multiconductor": ((".pkl", ".pickle"), "from_multiconductor"),
     "opendss": ((".dss",), "opendss.from_opendss"),
@@ -55,14 +56,17 @@ def convert(path, format=None, **options):
     """
     path = Path(path)
     suffix = path.suffix.lower()
+    if format is None and path.is_dir():                 # a CYME text export, or the files of one CGMES model
+        inside = {child.suffix.lower() for child in path.iterdir()}
+        format = "cyme" if ".txt" in inside and not inside & set(FORMATS["cim"][0]) else "cim"
     if format is None:
         format = next((name for name, (suffixes, _) in FORMATS.items() if suffix in suffixes), None)
-    if suffix in (".mdb", ".accdb"):
-        raise ConversionError(f"{path}: Access databases cannot be read here; save the CYME study as SQLite")
+    if suffix == ".accdb":
+        raise ConversionError(f"{path}: .accdb databases are not supported; save it as an Access 2000-2003 .mdb")
     if format not in FORMATS:
         raise ConversionError(f"{path}: cannot recognise this file type. Known are " + "; ".join(
             f"{name} ({', '.join(suffixes)})" for name, (suffixes, _) in FORMATS.items()))
-    if not path.is_file():
+    if not (path.is_file() or (format in ("cim", "cyme") and path.is_dir())):
         raise ConversionError(f"{path}: file not found")
     module, _, function = FORMATS[format][1].rpartition(".")
     reader = getattr(import_module(f".{module}", __name__), function) if module else globals()[function]

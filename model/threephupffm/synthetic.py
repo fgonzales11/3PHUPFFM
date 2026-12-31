@@ -346,6 +346,7 @@ AREA_KVA = (50, 100, 160, 250, 400, 630, 1000, 1600)
 
 
 REGULATED_MAX = 12     # distribution transformers with an on-load tap changer (+-4 x 2.5 %) per feeder
+SINGLE_PHASE_MAX = 0.02    # MVA; a larger load on a three-phase service uses all three phases
 
 
 class _Feeder:
@@ -396,15 +397,15 @@ class _Feeder:
         # Lines first (as closures): the neutral impedance of a compensated system depends on them.
         sections = [self.section(phases[j], amps[j], pick[j], cable[j], km[j]) for j in order[1:]]
         root = self.substation(xy[0])
-        buses = {0: root}
+        buses, place = {0: root}, xy * km.sum() / length.sum()           # km
         for j, (kind, matrices, ampacity) in zip(order[1:], sections):
-            buses[j] = self.t.bus(f"mv_{j}", self.mv.kv, phases[j], xy[j] * km.sum() / length.sum(), 0 if self.mv.wye else None)
+            buses[j] = self.t.bus(f"mv_{j}", self.mv.kv, phases[j], place[j], 0 if self.mv.wye else None)
             start = buses[parent[j]]
             if rng.random() < 0.08:                                      # closed sectionaliser at the supply end
-                start = self.switch(start, phases[j], xy[j], j)
+                start = self.switch(start, phases[j], place[parent[j]], j)
             self.t.line(start, buses[j], phases[j], kind, matrices, km[j], ampacity, f"mv_line_{j}")
         for j, station in enumerate(stations, 1):
-            self.station(buses[j], phases[j], station, xy[j], j)
+            self.station(buses[j], phases[j], station, place[j], j)
         if self.mv.wye and rng.random() < 0.5:
             self.capacitors([buses[j] for j in order[len(order) // 4:] if len(phases[j]) == 3])
         return self.t.net()
@@ -584,39 +585,49 @@ class _Feeder:
         self.low_voltage(bus, legs, station, lv, earthing, xy, j)
 
     def low_voltage(self, bus, legs, station, lv, earthing, xy, j):
-        """Service network behind a transformer, or its whole load at the busbar."""
-        rng, t = self.rng, self.t
+        """Customers behind a transformer. Each has a service line of its own from the
+        transformer to a bus with its load and, for some, PV; no customer is fed through
+        another. Some transformers serve a single aggregated load instead."""
+        rng, t, hz = self.rng, self.t, self.spec.hz
         commercial = lv.label in ("120/208", "277/480", "347/600")
         demand = station["mva"] * station["use"]
-        if commercial and rng.random() < 0.5 or rng.random() < 0.15:
-            return self.customer(bus, legs, demand, lv, f"{j}_0", commercial)
-        n = int(rng.integers(1, 5) if commercial or not station["three_phase"] else rng.integers(4, 16))
-        parent, length, order = grow_tree(scatter(rng, n) if n > 1 else np.array([[0, 0], [0.5, 0.3]]),
-                                          rng.uniform(0.2, 1) if station["three_phase"] else 1.0)
-        share = np.r_[0, rng.dirichlet(np.full(n, 3.0))] * demand
-        sharing = np.full(n + 1, 1.0 if len(legs) == 1 else 1.5)       # customers are mostly single-phase
-        _, pick, runs, drop = size_lines(parent, order, length, share, sharing, lv.kv, BUNDLED, rng.uniform(1.1, 2))
-        reach = (0.02, 0.12) if not station["three_phase"] else (0.05, 0.6)
-        path = np.zeros(n + 1)
-        for k in order[1:]:
-            path[k] = path[parent[k]] + length[k]
-        km = length * min(rng.uniform(0.003, 0.025) / max(drop, 1e-9), rng.uniform(*reach) / path.max())
-        folded, buses = earthing == "multigrounded", {0: bus}
-        for k in order[1:]:
+        lumped = commercial and rng.random() < 0.5 or rng.random() < 0.15
+        n = 1 if lumped else int(rng.integers(1, 5) if commercial or not station["three_phase"] else rng.integers(4, 16))
+        mva = rng.dirichlet(np.full(n, 3.0)) * demand
+        splits = [self.phase_split(legs, m, commercial) for m in mva]
+        pv = np.where(rng.random(n) < self.pv_share, np.clip(mva * rng.uniform(0.5, 2.5, n), 0.002, 0.5), 0)
+        # Service lines in all directions, along a street grid (rectilinear length).
+        angle = 2 * np.pi * (np.arange(n) + rng.uniform(0.2, 0.8, n)) / n + rng.uniform(0, 2 * np.pi)
+        ray = np.column_stack([np.cos(angle), np.sin(angle)])
+        ray /= np.abs(ray).sum(1, keepdims=True)
+        length = rng.uniform(0.25, 1, n)
+        # Sized for the most loaded phase, or for the PV rating when that is larger.
+        worst = np.maximum([m * max(split) for m, split in zip(mva, splits)], pv / len(legs))
+        _, pick, runs, drop = size_lines(np.zeros(n + 1, int), np.arange(n + 1), np.r_[0, length], np.r_[0, worst],
+                                         np.ones(n + 1), lv.kv, BUNDLED, rng.uniform(1.1, 2))
+        reach = (0.005, 0.03) if lumped else (0.05, 0.6) if station["three_phase"] else (0.02, 0.12)       # km
+        km = length * min(rng.uniform(0.003, 0.025) / max(drop, 1e-9), rng.uniform(*reach) / length.max())
+        km = np.maximum(km, 0.004) * self.length_scale
+        folded = earthing == "multigrounded"
+        for k in range(n):
             ground = 0 if folded else "floating" if earthing == "tt" or rng.random() < 0.4 else rng.uniform(5, 50)
-            buses[k] = t.bus(f"lv_{j}_{k}", lv.kv, legs, (xy[0] + 0.01 * k, xy[1]), ground)
-            wire, cores = BUNDLED[pick[k]], legs if folded else (*legs, 0)
-            t.line(buses[parent[k]], buses[k], cores, f"{runs[k]}x{wire[0]}_{'folded' if folded else 'neutral'}",
-                   lambda: bundled(wire, len(legs) + 1, self.spec.hz, folded, runs[k]),
-                   max(km[k], 0.004) * self.length_scale, wire[4] * runs[k], f"lv_line_{j}_{k}")
-            self.customer(buses[k], legs, share[k], lv, f"{j}_{k}", commercial)
+            end = t.bus(f"lv_{j}_{k + 1}", lv.kv, legs, xy + km[k] * ray[k], ground)
+            wire, parallel = BUNDLED[pick[k + 1]], runs[k + 1]
+            t.line(bus, end, legs if folded else (*legs, 0), f"{parallel}x{wire[0]}_{'folded' if folded else 'neutral'}",
+                   lambda: bundled(wire, len(legs) + 1, hz, folded, parallel), km[k], wire[4] * parallel, f"lv_line_{j}_{k + 1}")
+            self.customer(end, legs, mva[k], splits[k], pv[k], lv, f"{j}_{k + 1}", commercial)
 
-    def customer(self, bus, legs, mva, lv, name, commercial):
-        """Constant-PQ demand of a service bus and, for some, PV with or without volt-var."""
-        rng, t, rated = self.rng, self.t, mva
-        mva = rated * self.load_scale
-        split = rng.dirichlet(np.full(len(legs), self.balance)) if len(legs) == 2 or commercial or rng.random() < 0.6 \
-            else np.eye(len(legs))[rng.integers(len(legs))]
+    def phase_split(self, legs, mva, commercial):
+        """Share of a customer's load on each leg. Small ones are often on a single phase."""
+        rng = self.rng
+        if len(legs) == 3 and not commercial and mva <= SINGLE_PHASE_MAX and rng.random() < 0.4:
+            return np.eye(3)[rng.integers(3)]
+        return rng.dirichlet(np.full(len(legs), self.balance))
+
+    def customer(self, bus, legs, mva, split, pv, lv, name, commercial):
+        """Constant-PQ demand of a service bus and, if `pv` > 0 (MVA), PV with or without volt-var."""
+        rng, t = self.rng, self.t
+        mva = mva * self.load_scale
         angle = np.arccos(rng.uniform(0.85, 0.95) if commercial else rng.uniform(0.92, 0.995))
         parts = [(leg, 0, mva * s * np.cos(angle), mva * s * np.sin(angle), mva * s) for leg, s in zip(legs, split) if s > 1e-3]
         if lv.split and rng.random() < 0.4:                    # appliances between the two legs
@@ -624,9 +635,9 @@ class _Feeder:
             parts = [(a, b, *(np.array(v) * (1 - across))) for a, b, *v in parts]
             parts.append((1, 2, *(across * mva * np.array([np.cos(angle), np.sin(angle), 1]))))
         t.circuits("asymmetric_load", f"load_{name}", bus, parts, "commercial" if commercial else "residential")
-        if rng.random() >= self.pv_share:
+        if not pv:
             return
-        rating = float(np.clip(rated * rng.uniform(0.5, 2.5), 0.002, 0.5)) * self.load_scale / len(legs)
+        rating = float(pv) * self.load_scale / len(legs)
         keys = t.circuits("asymmetric_sgen", f"pv_{name}", bus,
                           [(leg, 0, rating * rng.uniform(0.3, 0.5), 0.0, rating) for leg in legs], "PV")
         if self.volt_var:

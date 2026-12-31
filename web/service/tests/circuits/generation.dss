@@ -1,0 +1,16 @@
+Clear
+New Circuit.t bus1=src basekv=12.47 pu=1.02 angle=10 R1=.1 X1=.5 R0=.2 X0=.9
+New Linecode.a nphases=3 units=km rmatrix=[.3|.1 .32|.1 .12 .3] xmatrix=[1|.4 1.1|.4 .45 1] cmatrix=[10|-2 10|-2 -2 10]
+New Line.first bus1=src bus2=b linecode=a length=3 units=km
+
+New Transformer.dy phases=3 windings=2 buses=(b e) kvs=(12.47 .48) kvas=(500 500) conns=(delta wye) xhl=5
+New Generator.g phases=3 bus1=b kv=12.47 kw=200 pf=.9
+New Generator.d phases=3 bus1=e kv=.48 kw=60 pf=.95 conn=delta
+New PVSystem.one phases=1 bus1=e.3 kv=.277 kva=100 pmpp=80 irradiance=1 pf=.95
+New PVSystem.delta phases=3 bus1=e kv=.48 kva=100 pmpp=80 irradiance=.5 conn=delta
+New Storage.charging phases=1 bus1=e.1 kv=.277 kwrated=30 kva=30 kwhrated=200 state=charging
+New Load.a phases=3 bus1=e kv=.48 kw=200 kvar=60
+Set VoltageBases=[12.47 4.16 .48 .24 .208]
+CalcVoltageBases
+BatchEdit Load..* vminpu=.5 vmaxpu=2
+Solve

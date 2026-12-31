@@ -18,6 +18,10 @@ notebooks use v0.3. The 1,020 synthetic feeders used to train and
 test it are in
 [networks/synthetic_v05](networks/synthetic_v05).
 
+The [feeder viewer](web/README.md) is a web page that shows bundled feeders on
+a map and runs the model for any load and solar setting. It runs locally with
+Docker, or on Cloudflare.
+
 ## Use the model from Hugging Face
 
 Install the package from this repository together with `huggingface_hub`, then
@@ -102,7 +106,11 @@ The file suffix selects the format:
 | Source | Files | Phases |
 | --- | --- | --- |
 | OpenDSS script (the main file, usually `Master.dss`) | `.dss` | unbalanced |
-| CYME study saved as SQLite | `.db`, `.sqlite`, `.sqlite3` | unbalanced |
+| CIM (IEC 61970/61968) feeder in one file, as OpenDSS and GridAPPS-D export it | `.xml`, `.rdf` | unbalanced |
+| CIM exchange model (CGMES) in several files | folder or `.zip` | balanced: loads are split equally |
+| CYME database: Access or SQLite | `.mdb`, `.db`, `.sqlite`, `.sqlite3` | unbalanced |
+| CYME self-contained study | `.sxst` | unbalanced |
+| CYME text export (network, equipment and load file) | folder or any of its `.txt` files | unbalanced |
 | PowerFactory DGS export (text) | `.dgs` | unbalanced |
 | multiconductor or SMART-DS network | `.pkl`, `.pickle` | unbalanced |
 | MATPOWER case | `.m`, `.mat` | balanced: loads are split equally |
@@ -123,6 +131,31 @@ represented stops the conversion. In particular:
 * Voltage-controlled generators are fixed at the power that a balanced power
   flow gives them. Transmission cases with many of them can fail the check.
   The model is trained on distribution feeders.
+
+### CYME
+
+All three kinds of file give the same network. A text export must be in SI units
+and in a folder of its own; its files are recognised by their content, not their
+names. `--network` chooses the feeder when a study holds several. Regulators on a
+fixed tap or with line-drop compensation keep their saved taps. Loads on a phase
+that their section does not have are left out, with their power in the warning.
+Access files must be in the 2000-2003 format (`.mdb`, not `.accdb`).
+
+### CIM
+
+A CIM feeder (CIM100) is read with every phase: line matrices or wire and cable
+data, split-phase services, regulators, delta loads, single-phase capacitors
+and inverters. A balanced CGMES model does not say how its loads are connected
+to earth, so behind an ungrounded winding they are connected between phases.
+
+* A CGMES model needs all of its files (EQ, SSH and TP, with SV if there is
+  one, and the boundary set if it refers to it) in one folder or `.zip`. Its
+  machines get the power of the solved state (SV), or else their set point.
+* Regulators hold their target voltage unless they use line-drop compensation
+  or a remote measurement; then they keep the tap stored in the file.
+* Volt-var curves of inverters are not in these files and are left out.
+* Converter stations, nonlinear shunts, phase shifters away from their neutral
+  position and tape-shielded cables stop the conversion.
 
 ### OpenDSS
 
