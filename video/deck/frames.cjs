@@ -11,14 +11,14 @@ const F = [
   { id: 'b4', t: '132.1', dy: 50 }, { id: 'b5', t: '142.2', dy: 50 },
   { id: 'b6', t: "cue('b6','learns only')+.72", dy: 60, drop: '^plus the', pre: 'const o = blocks; blocks = (t, T) => { o(t, [0, 0, 0, 0, 1e9, 1e9]); blocks = o; }' },
   { id: 'b7', t: "cue('b7','Message')-.55", dy: 60 }, { id: 'b8', t: '169.9', dy: 60 }, { id: 'b9', t: "cue('b9','it pays')+.45", dy: 60, drop: '^penalty' },
-  { id: 'r2', t: '207.9', dy: 80, gone: [110, 290, 1190, 850], post: "box(110,130,1080,780,22,'#fff',phaseEdge(110,130,1190,910),3)" },
-  { id: 'r3', t: '218.4', dy: -14, drop: '^Where it falls', gone: [110, 400, 1810, 800], post: "[110,980].forEach(x=>box(x,250,830,640,22,'#fff',phaseEdge(x,250,x+830,890),3))" },
-  { id: 'r4', t: '227.9', dy: -14, drop: '^What you get' },
-  { id: 'u1', t: '253.1', s: .955, dx: 43, dy: 96 },
+  { id: 'r2', t: '201.63', dy: 80, gone: [110, 290, 1190, 850], post: "box(110,130,1080,780,22,'#fff',phaseEdge(110,130,1190,910),3)" },
+  { id: 'r3', t: '212.13', dy: -14, drop: '^Where it falls', gone: [110, 400, 1810, 800], post: "[110,980].forEach(x=>box(x,250,830,640,22,'#fff',phaseEdge(x,250,x+830,890),3))" },
+  { id: 'r4', t: '221.63', dy: -14, drop: '^What you get' },
+  { id: 'u1', t: '246.83', s: .955, dx: 43, dy: 96 },
   { id: 'u3', t: "cue('u4','the convergence')+.79", s: .955, dx: 43, dy: 96, drop: '×$', gone: [70, 344, 1000, 960], post: "box(70,344,930,616,22,'#fff')" },
-  { id: 'u6', t: '291.8', s: .955, dx: 43, dy: 96, gone: [70, 384, 1000, 960], post: "box(70,384,930,576,22,'#fff')" },
+  { id: 'u6', t: '285.53', s: .955, dx: 43, dy: 96, gone: [70, 384, 1000, 960], post: "box(70,384,930,576,22,'#fff')" },
   { id: 'u8', t: "lerp(cue('u8','Step the')-.4,E('u8')+.5,18/23.5)", s: .955, dx: 43, dy: 96, gone: [70, 312, 1000, 960], post: "box(70,312,930,648,22,'#fff')" },
-  { id: 'u9', t: '316.4', dy: 0, drop: '^Bring your' }, { id: 'end', t: '339.2', full: 1, drop: '.' },
+  { id: 'u9', t: "E('u9')", dy: 0, drop: '^Bring your' }, { id: 'end', t: '334.64', full: 1, drop: '.' },
 ];
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1920, height: 1080 } }); p.on('pageerror', e => console.log('PAGE ERROR', e.message));

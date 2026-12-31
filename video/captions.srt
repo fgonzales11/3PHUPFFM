@@ -192,168 +192,163 @@ Kirchhoff's current law. If the currents
 at a node don't add up, it pays a penalty.
 
 41
-00:03:01,359 --> 00:03:07,225
-The version 0.3 run took under five
-hours, on a single Apple M5 Pro.
-
-42
-00:03:08,425 --> 00:03:12,521
+00:03:02,159 --> 00:03:06,255
 So does one set of weights carry
 over to feeders it has never seen?
 
-43
-00:03:12,921 --> 00:03:19,509
+42
+00:03:06,655 --> 00:03:13,243
 On 119 SMART-DS feeders that played no
 part in training, the average voltage
 
-44
-00:03:19,509 --> 00:03:26,097
+43
+00:03:13,243 --> 00:03:19,830
 error was 34 millionths of per unit. On
 a 120-volt outlet, that's about four
 
-45
-00:03:26,097 --> 00:03:28,004
+44
+00:03:19,830 --> 00:03:21,737
 thousandths of a volt.
 
-46
-00:03:28,604 --> 00:03:33,616
+45
+00:03:22,337 --> 00:03:27,350
 It has limits. The largest, most
 heavily loaded feeders are still hard.
 
-47
-00:03:33,616 --> 00:03:38,417
+46
+00:03:27,350 --> 00:03:32,151
 And on feeders this size, a well-tuned
 exact solver is still faster.
 
-48
-00:03:38,917 --> 00:03:43,940
+47
+00:03:32,651 --> 00:03:37,673
 What you get is one model for every
 feeder, high accuracy for the same number
 
-49
-00:03:43,940 --> 00:03:47,984
+48
+00:03:37,673 --> 00:03:41,717
 of solver steps, and an early
 warning when a case won't solve.
 
-50
-00:03:49,184 --> 00:03:53,707
+49
+00:03:42,917 --> 00:03:47,440
 Here's how to use it. Everything on
 screen from here is real model output.
 
-51
-00:03:54,407 --> 00:03:58,928
+50
+00:03:48,140 --> 00:03:52,661
 First, predict. Install the package,
 load the weights from Hugging Face, and
 
-52
-00:03:58,928 --> 00:04:00,593
+51
+00:03:52,661 --> 00:03:54,327
 point the model at a feeder.
 
-53
-00:04:00,993 --> 00:04:04,151
+52
+00:03:54,727 --> 00:03:57,885
 One call returns the
 voltage on every phase.
 
-54
-00:04:04,151 --> 00:04:08,817
+53
+00:03:57,885 --> 00:04:02,551
 This network has 1,308 buses, and
 the prediction lands within one
 
-55
-00:04:08,817 --> 00:04:13,196
+54
+00:04:02,551 --> 00:04:06,929
 ten-thousandth of per unit of
 the exact solution, on average.
 
-56
-00:04:14,196 --> 00:04:18,015
+55
+00:04:07,929 --> 00:04:11,748
 Second, stress it. Scale up the
 load, and watch the voltage sag.
 
-57
-00:04:18,515 --> 00:04:23,266
+56
+00:04:12,248 --> 00:04:16,000
 At three and a half times the saved
 load, the convergence probability drops
 
-58
-00:04:23,266 --> 00:04:26,877
+57
+00:04:16,000 --> 00:04:20,611
 below one half. The exact
 solver fails at that same step.
 
-59
-00:04:27,277 --> 00:04:32,069
+58
+00:04:21,011 --> 00:04:25,802
 That makes it a useful screen. Near the
 limit the predicted voltages do drift,
 
-60
-00:04:32,069 --> 00:04:34,403
+59
+00:04:25,802 --> 00:04:28,136
 so send the close calls to the solver.
 
-61
-00:04:35,403 --> 00:04:40,543
+60
+00:04:29,136 --> 00:04:34,276
 Third, let the controls act.
 Voltage regulators step their taps.
 
-62
-00:04:40,543 --> 00:04:46,806
+61
+00:04:34,276 --> 00:04:40,539
 A capacitor bank switches in. And the
 lowest voltage on the feeder rises, from
 
-63
-00:04:46,806 --> 00:04:48,011
+62
+00:04:40,539 --> 00:04:41,744
 0.975 to 0.991.
 
-64
-00:04:48,411 --> 00:04:51,888
+63
+00:04:42,144 --> 00:04:45,621
 The settled taps and switches
 match the exact control loop.
 
-65
-00:04:52,888 --> 00:04:57,638
+64
+00:04:46,621 --> 00:04:51,371
 Fourth, run a whole day. Step the load
 and the solar through twenty-four hours,
 
-66
-00:04:57,638 --> 00:05:02,147
+65
+00:04:51,371 --> 00:04:55,880
 and the evening peak appears as a voltage
 dip at the far end of the feeder.
 
-67
-00:05:03,347 --> 00:05:08,516
-And fifth, bring your own network.
-The converter reads OpenDSS, CYME,
+66
+00:04:57,080 --> 00:05:03,363
+And fifth, bring your own network. The
+converter reads OpenDSS, CIM XML, CYME,
 
-68
-00:05:08,516 --> 00:05:14,059
+67
+00:05:03,363 --> 00:05:09,324
 PowerFactory, MATPOWER, and PSS/E files,
 and checks each one with an exact
 
-69
-00:05:14,059 --> 00:05:16,381
+68
+00:05:09,324 --> 00:05:11,821
 solve before it saves anything.
 
-70
-00:05:17,581 --> 00:05:22,626
+69
+00:05:13,021 --> 00:05:18,066
 The code, the weights, the notebooks,
 and the synthetic feeders are all open,
 
-71
-00:05:22,626 --> 00:05:24,067
+70
+00:05:18,066 --> 00:05:19,507
 under the MIT license.
 
-72
-00:05:24,467 --> 00:05:29,068
+71
+00:05:19,907 --> 00:05:24,508
 Try the demo in your browser, or open
 the getting-started notebook and build a
 
-73
-00:05:29,068 --> 00:05:30,248
+72
+00:05:24,508 --> 00:05:25,688
 feeder from scratch.
 
-74
-00:05:30,948 --> 00:05:33,588
+73
+00:05:26,388 --> 00:05:29,028
 The tall towers have
 their foundation model.
 
-75
-00:05:33,588 --> 00:05:35,748
+74
+00:05:29,028 --> 00:05:31,188
 Now the street outside has one, too.

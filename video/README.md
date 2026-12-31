@@ -1,8 +1,8 @@
 # Overview video
 
-Source of the 3PHUPFFM overview film: 5 min 41 s, 1920×1080, 30 fps, narrated and captioned. It covers why the model was built, how it was built, how well it works and how to use it.
+Source of the 3PHUPFFM overview film: 5 min 36 s, 1920×1080, 30 fps, narrated and captioned. It covers why the model was built, how it was built, how well it works and how to use it.
 
-Every map, chart and number that comes from the model is drawn from a run of `3phupffm-v0.4.0rc2.pt`, saved under `data/`. The accuracy figures for held-back feeders and the training figures are the ones published in the main and `model/` READMEs. The two narrating voices are synthetic (Kokoro) and the music is generated in `audio.py`.
+Every map, chart and number that comes from the model is drawn from a run of `3phupffm-v0.4.0rc2.pt`, saved under `data/`. The accuracy figures for held-back feeders and the corpus sizes are the ones published in the main and `model/` READMEs. The two narrating voices are synthetic (Kokoro) and the music is generated in `audio.py`.
 
 ## Layout
 
@@ -62,7 +62,7 @@ To look at stills without rendering, run `node shot.cjs sheet.jpg 3 .4 14 60 135
 
 ## Slide deck
 
-`deck/` turns the key frames into a 28-slide PowerPoint with the narration in the speaker notes. Text, charts and the table are editable; the drawings are pictures. It needs `src/data.js` from `build_data.py`:
+`deck/` turns the key frames into a 27-slide PowerPoint with the narration in the speaker notes. Text, charts and the table are editable; the drawings are pictures. It needs `src/data.js` from `build_data.py`:
 
 ```bash
 node deck/frames.cjs . deck/parts && node deck/build.cjs deck/parts 3PHUPFFM_key_frames.pptx
