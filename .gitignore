@@ -16,3 +16,4 @@ dist/
 /corpus/
 .claude
 .agents
+.env
