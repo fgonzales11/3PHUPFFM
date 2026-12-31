@@ -56,4 +56,5 @@ imported networks use the live model. `site.tar` holds the built page and the re
 The model predicts voltages; currents and powers are worked out from them. The street map comes from
 [OpenFreeMap](https://openfreemap.org), so your browser sends requests to `tiles.openfreemap.org`.
 
-An earlier version of this Space ran entirely in the browser. It is in the history of this repository.
+An earlier demo that runs entirely in the browser is at
+[thtank/3PhUPFFMDemo](https://huggingface.co/spaces/thtank/3PhUPFFMDemo).
