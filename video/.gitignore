@@ -1,0 +1,9 @@
+node_modules/
+models/
+wav/
+seg/
+src/data.js
+*.wav
+*.mp4
+*.jpg
+package-lock.json

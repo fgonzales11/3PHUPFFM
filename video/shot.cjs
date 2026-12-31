@@ -1,0 +1,5 @@
+// node shot.cjs out.jpg cols scale t1 t2 ...   -> contact sheet of stills
+const { chromium } = require('playwright'); (async () => { const [out, cols, scale, ...ts] = process.argv.slice(2); const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  p.on('pageerror', e => console.log('PAGE ERROR', e.message)); p.on('console', m => console.log(m.text())); await p.goto('file://' + __dirname + '/src/index.html'); await p.evaluate(() => window.ready);
+  const d = await p.evaluate(([ts, cols, s]) => { const w = 1920 * s, h = 1080 * s, o = document.createElement('canvas'); o.width = w * cols; o.height = h * Math.ceil(ts.length / cols); const x = o.getContext('2d'); let ms = 0; ts.forEach((t, i) => { const a = performance.now(); frame(t); ms += performance.now() - a; x.drawImage(document.getElementById('c'), i % cols * w, Math.floor(i / cols) * h, w, h); }); console.log('ms/frame', (ms / ts.length).toFixed(1)); return o.toDataURL('image/jpeg', .9); }, [ts.map(Number), +cols, +scale]);
+  require('fs').writeFileSync(out, Buffer.from(d.split(',')[1], 'base64')); await b.close(); })();

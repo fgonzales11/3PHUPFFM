@@ -1,0 +1,10 @@
+{
+  "name": "3phupffm-overview-video",
+  "private": true,
+  "description": "Source of the 3PHUPFFM overview video",
+  "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^6.0.2",
+    "@fontsource-variable/spline-sans-mono": "^6.0.2",
+    "playwright": "^1.50.0"
+  }
+}
