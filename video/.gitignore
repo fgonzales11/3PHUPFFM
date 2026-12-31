@@ -7,3 +7,5 @@ src/data.js
 *.mp4
 *.jpg
 package-lock.json
+deck/parts/
+*.pptx

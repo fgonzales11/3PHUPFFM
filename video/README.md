@@ -59,3 +59,11 @@ python build_data.py && mkdir -p seg && for k in 0 1 2 3; do node render.cjs $k 
 ```
 
 To look at stills without rendering, run `node shot.cjs sheet.jpg 3 .4 14 60 135 262`: output, columns, scale, then times in seconds.
+
+## Slide deck
+
+`deck/` turns the key frames into a 28-slide PowerPoint with the narration in the speaker notes. Text, charts and the table are editable; the drawings are pictures. It needs `src/data.js` from `build_data.py`:
+
+```bash
+node deck/frames.cjs . deck/parts && node deck/build.cjs deck/parts 3PHUPFFM_key_frames.pptx
+```
