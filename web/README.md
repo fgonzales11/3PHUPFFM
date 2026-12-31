@@ -1,0 +1,99 @@
+# Feeder viewer
+
+A web page that shows 21 distribution feeders on a map and runs 3PHUPFFM on
+them for any load and solar setting. It runs on Cloudflare: a Worker serves the
+page, and one container runs the Python package from this repository.
+
+| Step | What it shows |
+|---|---|
+| 1 Network Model | Lines, transformers, loads, PV, regulators, capacitor banks, and load by phase |
+| 2 Power Flow | Predicted voltages, the predicted chance of convergence, and the error against the exact solver |
+| 3 Controls | Where the model predicts regulators and capacitor banks settle, and whether the exact control loop agrees |
+
+Eleven feeders come from SMART-DS, a synthetic dataset placed on real streets;
+they are not a utility's network. The other ten are generated feeders for other
+voltage systems, drawn without a street map because they have no location.
+
+The four scenarios in the menu are files computed in advance, so they work while
+the container is asleep. Moving a slider asks the live model. Load goes from 0
+to 10 times the saved value, solar from 0 to 2 times. The mark on the load
+slider is where the exact solver stops converging. Beyond it the page shows no
+voltages.
+
+## Run it locally
+
+You need Docker (running), Node.js 22.19 or later, and Python 3.11 to 3.13. No
+Cloudflare account is needed. From the repository root:
+
+```sh
+python3.12 -m venv model/.venv
+model/.venv/bin/python -m pip install '.[test]'
+cd web
+npm install
+npm run data
+npm run dev
+```
+
+`npm run data` writes the feeder files to `web/public/feeders/`, which git
+ignores. Run it again after a change to the feeders, the scenarios or the model.
+`npm run dev` builds the container image, which downloads PyTorch the first
+time, and then prints the local address.
+
+The map background comes from [OpenFreeMap](https://openfreemap.org), so
+visitors' browsers send requests to `tiles.openfreemap.org`. If it cannot be
+reached, the feeder is drawn on a plain background.
+
+## Tests
+
+```sh
+npm test            # page and Worker
+npm run typecheck
+cd .. && PYTHONPATH=model:web model/.venv/bin/python -m pytest web/service/tests
+```
+
+## Add a feeder
+
+Only use pickle files you trust: opening one can run code.
+
+1. Put the pickle in `networks/examples/`. It needs a `bus_geo` table with `x`
+   and `y` for every bus. `line_geo` is optional and gives lines their route.
+2. Add a line to `feeders.json`. Set `geographic` to `true` if `x` and `y` are
+   longitude and latitude, or to `false` if they are kilometres.
+3. If the pickle is in another folder, add its path to `.dockerignore` in the
+   repository root. Nothing reaches the container image unless it is listed
+   there.
+4. Update the number of feeders in `service/tests/test_registry.py`, then run
+   `npm run data` and the tests.
+
+The scenarios are in `presets.json`.
+
+## Deploy
+
+Deployment needs a Cloudflare account on the Workers Paid plan, because
+containers are not part of the free plan. Docker has to be running, and
+`npm run data` must have been run: the feeder files are uploaded with the page.
+
+```sh
+npx cf auth login
+npx cf deploy
+```
+
+The page is then public. It has no login.
+
+### Cost
+
+The plan costs $5 a month. The container is billed on top while it is awake:
+about $0.06 an hour when idle and up to $0.13 an hour when busy, after the
+usage included in the plan, which covers about four hours a month. These limits
+are set in `cloudflare.config.ts` and `src/worker/index.ts`:
+
+- There is at most one container (`standard-2`: 1 vCPU, 6 GiB of memory).
+- It goes to sleep after 5 minutes without a request.
+- Each visitor address can make 60 requests a minute.
+- Results are cached for a day, so a repeated scenario does not run the model.
+
+A container that never sleeps would cost about $41 a month if idle and about
+$92 at full load. Requests, logs and network traffic are billed separately
+beyond what the plan includes. These figures use the
+[container prices](https://developers.cloudflare.com/containers/platform/pricing/)
+of December 2026.
