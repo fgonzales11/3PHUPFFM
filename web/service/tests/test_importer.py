@@ -223,3 +223,9 @@ def test_positions(tmp_path):
     assert np.ptp(feet.to_numpy(), axis=0) == pytest.approx([5, 2.5]) and len(feet) == 3
     earth = placed([(-122.4, 37.7), (-122.3, 37.8)])
     assert list(earth) == ["Longitude", "Latitude"] and earth.loc[0].tolist() == [-122.4, 37.7]
+
+
+def test_no_generation_is_plain_zero():
+    tables, about = importer.load(request({"a.dss": SCRIPT.encode()}))
+    t = build_topology(Entry("import-x", "a", "Imported", "OpenDSS", None, False), build_network(tables, "import-x"))
+    assert json.dumps(t["totals"]["pvKw"]) == "0.0"

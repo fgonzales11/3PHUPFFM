@@ -201,6 +201,7 @@ summary { cursor: pointer; }
 
 #map-area { position: relative; flex: 1; min-height: 0; background: #f3f5f4; color-scheme: light; }
 #map { position: absolute; inset: 0; font: inherit; }
+.unscaled .maplibregl-ctrl-scale { display: none; }
 [data-status="loading"] :is(#map-area, #results)::before,
 [data-status="slow"] :is(#map-area, #results)::before {
   content: "Updating";

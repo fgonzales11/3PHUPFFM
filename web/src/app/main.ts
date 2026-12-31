@@ -2,7 +2,7 @@ import "@fontsource/barlow/latin-400.css";
 import "@fontsource/barlow/latin-500.css";
 import "@fontsource/barlow/latin-600.css";
 import "./styles.css";
-import { MAX_LOAD, MAX_SOLAR, PRESETS, presetOf, STEP, toStep, type PresetKey } from "../shared/scenario.ts";
+import { isImport, MAX_LOAD, MAX_SOLAR, PRESETS, presetOf, STEP, toStep, type PresetKey } from "../shared/scenario.ts";
 import { notices, summary, tiles, voltageTitle } from "./format.ts";
 import { COLOURS, createMap, VOLTAGE_SCALE } from "./map.ts";
 import { createCombobox } from "./combobox.ts";
@@ -89,7 +89,8 @@ function render() {
   get("load-value").textContent = `${state.load.toFixed(2)} × saved`;
   get("solar-value").textContent = `${state.solar.toFixed(2)} × saved`;
   const limit = get("limit");
-  limit.hidden = !topology;
+  limit.hidden = !topology || topology.loadLimit > MAX_LOAD;        // small imported networks can take far more
+  get("map-area").classList.toggle("unscaled", !topology?.geographic && isImport(topology?.name ?? ""));
   if (topology) {
     limit.style.setProperty("--at", String(topology.loadLimit / MAX_LOAD));
     limit.dataset.label = `Solver limit ${topology.loadLimit.toFixed(1)}`;

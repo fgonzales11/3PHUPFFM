@@ -34,6 +34,17 @@ to 10 times the saved value, solar from 0 to 2 times. The mark on the load
 slider is roughly where the exact solver stops converging with solar at 1.
 Where the solver does not converge, the page shows no voltages.
 
+## Import a network
+
+The list page takes OpenDSS (`.dss`), MATPOWER (`.m`, `.mat`), PSS/E (`.raw`),
+PowerFactory (`.dgs`) and pickle files, or a `.zip` of a folder, up to 50 MB and
+20,000 terminals. The page sends them to `POST /api/import`. The service reads
+them in a process of its own with a time limit, deletes them, and keeps the
+last eight networks in memory under names that only their visitors know. The
+page keeps the files and sends them again if the service has forgotten the
+network. OpenDSS scripts are read by `service/dss_reader.py`, not run, and
+see only the uploaded files. Pickles can only build tables and plain values.
+
 ## Run it locally
 
 You need Docker (running), Node.js 22.19 or later, and Python 3.11 to 3.13. No
@@ -89,7 +100,7 @@ without those that `feeders.json` already lists.
 
 The scenarios are in `presets.json`.
 
-## Deploy
+## Deploy to Cloudflare
 
 Deployment needs a Cloudflare account on the Workers Paid plan, because
 containers are not part of the free plan. Docker has to be running, and
@@ -123,3 +134,25 @@ $92 at full load. Requests, logs and network traffic are billed separately
 beyond what the plan includes. These figures use the
 [container prices](https://developers.cloudflare.com/containers/platform/pricing/)
 of December 2026.
+
+## Deploy to a Hugging Face Space
+
+`service/space.py` serves the page and the model in one process, without
+Cloudflare. After `npm run data`, build the files of a Docker Space (about 84 MB)
+and try them:
+
+```sh
+npm run space
+docker build -t 3phupffm-space .space/repo
+docker run --rm -p 7860:7860 3phupffm-space
+```
+
+Then upload the folder. This replaces what the Space holds:
+
+```sh
+hf upload <owner>/<space> .space/repo --type space --delete "*"
+```
+
+The free hardware (2 vCPU, 16 GB) is enough. There is no limit per visitor. At
+most four requests for a scenario wait, as above, and imports are read one at
+a time.

@@ -49,7 +49,7 @@ def load_limit(feeder):
 
 
 def _kw(value):
-    return round(float(value), 3)
+    return round(float(value), 3) + 0.0        # no -0.0
 
 
 def _active(table):
