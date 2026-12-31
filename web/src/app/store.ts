@@ -1,7 +1,8 @@
 import { PRESETS, presetOf } from "../shared/scenario.ts";
 import type { ScenarioResult, Topology } from "../shared/types.ts";
 
-export type Step = 1 | 2 | 3;
+/** The pages, in their order. */
+export type Step = "list" | "model" | "flow" | "controls" | "results";
 export type Phase = "worst" | 1 | 2 | 3;
 
 export interface State {
@@ -14,6 +15,8 @@ export interface State {
   solar: number;
   step: Step;
   phase: Phase;
+  /** On the results page: after the controls have acted, instead of as saved. */
+  settled: boolean;
   /** Of the live model, or "missing" when the files of a feeder cannot be loaded. */
   status: "ready" | "loading" | "slow" | "unavailable" | "limited" | "missing";
 }
@@ -25,7 +28,7 @@ const SLOW_MS = 2000;
 
 export function createStore(fetcher: typeof fetch) {
   const state: State = {
-    feeder: "", topology: null, result: null, ...values(PRESETS.base), step: 1, phase: "worst", status: "loading",
+    feeder: "", topology: null, result: null, ...values(PRESETS.base), step: "list", phase: "worst", settled: false, status: "loading",
   };
   const listeners = new Set<() => void>();
   let current = new AbortController();
@@ -103,6 +106,7 @@ export function createStore(fetcher: typeof fetch) {
 
     setStep: (step: Step) => update({ step }),
     setPhase: (phase: Phase) => update({ phase }),
+    setSettled: (settled: boolean) => update({ settled }),
   };
 }
 

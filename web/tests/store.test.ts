@@ -157,9 +157,9 @@ test("step and phase change without a request", async () => {
   const changes = vi.fn();
   store.subscribe(changes);
   const before = vi.mocked(fetcher).mock.calls.length;
-  store.setStep(2);
+  store.setStep("flow");
   store.setPhase(3);
-  expect(store.state).toMatchObject({ step: 2, phase: 3 });
+  expect(store.state).toMatchObject({ step: "flow", phase: 3 });
   expect(changes).toHaveBeenCalledTimes(2);
   expect(vi.mocked(fetcher).mock.calls).toHaveLength(before);
 });

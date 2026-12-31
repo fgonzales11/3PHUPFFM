@@ -24,6 +24,8 @@ export interface Line {
   km: number;
   /** Route from `from` to `to`; empty when only the ends are known. */
   path: [number, number][];
+  /** First of its phases in `Flows`; a switch has none. */
+  row?: number;
 }
 
 export interface Device {
@@ -35,6 +37,8 @@ export interface Device {
   kw?: number;
   kvar?: number;
   kva?: number;
+  /** Of a transformer: the first of its phases in `Flows`. */
+  row?: number;
 }
 
 export interface Topology {
@@ -63,6 +67,16 @@ export interface Topology {
   loadLimit: number;
 }
 
+/** One value per phase of every line, at its start, and of every transformer, at its primary side. */
+export interface Flows {
+  amps: (number | null)[];
+  /** Positive into the element. */
+  kw: (number | null)[];
+}
+
+/** Numbers of the network list, by network. */
+export type NetworkIndex = Record<string, Pick<Topology["totals"], "buses" | "lines" | "transformers" | "loads" | "pv" | "loadKw">>;
+
 export interface ScenarioResult {
   feeder: string;
   load: number;
@@ -73,13 +87,21 @@ export interface ScenarioResult {
   converged: boolean;
   /** Predicted voltage in pu per bus phase, see `Bus.row`; null when de-energised. */
   vm: (number | null)[];
+  /** The same from the exact solver. */
+  exactVm: (number | null)[];
+  /** Null without convergence. */
+  flows: { predicted: Flows; exact: Flows } | null;
   errMean: number | null;
   errMax: number | null;
   /** After the regulators and capacitor banks have acted. */
   controls: {
-    taps: { before: number; after: number | null }[];
-    banks: { before: boolean; after: boolean | null }[];
+    /** `after` is the model's position, or that of the exact loop when it took over. */
+    taps: { before: number; after: number | null; exact: number | null }[];
+    banks: { before: boolean; after: boolean | null; exact: boolean | null }[];
     vm: (number | null)[];
+    exactVm: (number | null)[];
+    /** Nothing is predicted when the exact loop took over. */
+    flows: { predicted: Flows | null; exact: Flows } | null;
     settled: boolean;
     /** The convergence estimate was too low to act on, so the exact loop ran instead. */
     exactLoop: boolean;

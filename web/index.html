@@ -12,17 +12,40 @@
   <body>
     <header>
       <h1>3PHUPFFM <span>Feeder Viewer</span></h1>
-      <label>Dataset <select id="feeder"></select></label>
-      <label>Scenario <select id="scenario"></select></label>
+      <div class="dataset">
+        <label for="feeder">Dataset</label>
+        <input id="feeder" type="text" role="combobox" aria-expanded="false" aria-controls="feeder-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" />
+        <div id="feeder-list" role="listbox" aria-label="Networks" hidden></div>
+      </div>
+      <label id="scenario-label">Scenario <select id="scenario"></select></label>
     </header>
-    <nav aria-label="Steps">
+    <nav aria-label="Pages">
       <ol id="steps">
-        <li><button type="button" data-step="1"><b>1</b><span>Network Model<small>Topology, equipment and loads</small></span></button></li>
-        <li><button type="button" data-step="2"><b>2</b><span>Power Flow<small>Predicted voltages and accuracy</small></span></button></li>
-        <li><button type="button" data-step="3"><b>3</b><span>Controls<small>Regulators and capacitor banks</small></span></button></li>
+        <li><button type="button" data-step="list"><b>1</b><span>Network Model List<small>Find and open a network</small></span></button></li>
+        <li><button type="button" data-step="model"><b>2</b><span>Network Model Viewer<small>Topology, equipment and loads</small></span></button></li>
+        <li><button type="button" data-step="flow"><b>3</b><span>Power Flow<small>Predicted voltages and accuracy</small></span></button></li>
+        <li><button type="button" data-step="controls"><b>4</b><span>Controls<small>Regulators and capacitor banks</small></span></button></li>
+        <li><button type="button" data-step="results"><b>5</b><span>Results<small>Predicted and calculated values</small></span></button></li>
       </ol>
     </nav>
     <main>
+      <section id="list" aria-label="Network Model List">
+        <form class="filters">
+          <label>Search <input type="search" name="text" placeholder="Name, region or voltage" /></label>
+          <label>Category <select name="category"></select></label>
+          <label>Sub-set <select name="subset"></select></label>
+          <fieldset>
+            <legend>Buses</legend>
+            <input type="number" name="min" min="0" placeholder="Min" aria-label="Smallest number of buses" />
+            <span>to</span>
+            <input type="number" name="max" min="0" placeholder="Max" aria-label="Largest number of buses" />
+          </fieldset>
+          <label>PV <select name="pv"><option value="">Any</option><option value="with">With PV</option><option value="without">Without PV</option></select></label>
+          <button type="reset">Clear filters</button>
+        </form>
+        <p role="status"></p>
+        <div class="table" tabindex="0" role="region" aria-label="Table of networks"></div>
+      </section>
       <dl id="tiles"></dl>
       <div id="balance">
         <div id="balance-bar" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -49,6 +72,20 @@
       <section id="map-area" aria-label="Map of the feeder">
         <div id="map"></div>
         <div id="legend"></div>
+      </section>
+      <section id="results" aria-label="Results">
+        <div role="tablist" aria-label="Elements"></div>
+        <div class="filters">
+          <label>Search <input type="search" placeholder="Name" /></label>
+          <fieldset>
+            <legend>Controls</legend>
+            <label><input type="radio" name="settled" value="saved" checked />As saved</label>
+            <label><input type="radio" name="settled" value="settled" />After they act</label>
+          </fieldset>
+        </div>
+        <p class="note"></p>
+        <p role="status"></p>
+        <div class="table" id="result-panel" role="tabpanel" tabindex="0"></div>
       </section>
     </main>
   </body>

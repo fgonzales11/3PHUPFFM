@@ -41,7 +41,7 @@ header {
 h1 { margin: 0 auto 0 0; font-size: 20px; font-weight: 600; }
 h1 span { font-weight: 400; color: var(--quiet); }
 header label { display: flex; align-items: center; gap: 8px; color: var(--quiet); }
-select {
+select, input:is([type="text"], [type="search"], [type="number"]), .filters button {
   font: inherit;
   color: var(--text);
   background: var(--panel);
@@ -76,6 +76,75 @@ nav button[aria-current] b { color: var(--signal); }
 
 main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
+.dataset { position: relative; display: flex; align-items: center; gap: 8px; color: var(--quiet); }
+#feeder { width: 330px; }
+#feeder-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 420px;
+  max-width: calc(100vw - 24px);
+  max-height: min(420px, 60dvh);
+  overflow-y: auto;
+  padding: 4px 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+}
+#feeder-list strong { position: sticky; top: -4px; display: block; padding: 6px 12px; background: var(--panel); color: var(--quiet); font-weight: 500; }
+#feeder-list p { margin: 0; padding: 8px 12px; }
+[role="option"] { padding: 5px 12px; cursor: pointer; }
+[role="option"] span { display: block; overflow-wrap: anywhere; }
+[role="option"] small { font-size: 13px; color: var(--quiet); }
+[role="option"][aria-selected="true"] span { color: var(--signal); }
+[role="option"]:is(.active, :hover) { background: var(--line); }
+
+#list, #results { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; padding: 14px 16px 10px; color: var(--quiet); }
+.filters > label { display: grid; gap: 2px; }
+.filters fieldset { align-items: center; gap: 8px; }
+.filters fieldset label { min-height: 34px; }
+.filters [type="search"] { width: 230px; }
+.filters [type="number"] { width: 84px; }
+.filters select { max-width: 250px; }
+.filters button { cursor: pointer; padding-inline: 12px; }
+.filters button:hover { border-color: var(--quiet); }
+:is(#list, #results) > p { margin: 0; padding: 0 16px 8px; font-size: 14px; color: var(--quiet); }
+.note:empty { display: none; }
+
+[role="tablist"] { display: flex; overflow-x: auto; padding: 0 8px; border-bottom: 1px solid var(--line); }
+[role="tab"] {
+  flex: none;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--quiet);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--signal); }
+:is([role="tab"], .table):focus-visible { outline-offset: -2px; }
+
+.table { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); }
+.table > p { margin: 0; padding: 24px 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+th { position: sticky; top: 0; z-index: 1; padding: 0 16px; background: var(--panel); text-align: left; font-weight: 500; color: var(--quiet); }
+th button { padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 500; text-align: inherit; cursor: pointer; }
+th button:hover, [aria-sort] button { color: var(--text); }
+[aria-sort="ascending"] button::after { content: " ▲"; font-size: 10px; }
+[aria-sort="descending"] button::after { content: " ▼"; font-size: 10px; }
+td { padding: 6px 16px; border-bottom: 1px solid var(--panel); overflow-wrap: anywhere; }
+tbody tr:hover { background: var(--panel); }
+.number { text-align: right; white-space: nowrap; }
+td button { padding: 2px 12px; border: 1px solid var(--signal); border-radius: 4px; background: none; color: var(--signal); font: inherit; cursor: pointer; }
+td button:hover { background: var(--signal); color: var(--ground); }
+
 #tiles {
   display: grid;
   grid-auto-flow: column;
@@ -99,7 +168,10 @@ dd { margin: 0; font-size: 21px; font-weight: 500; line-height: 1.25; }
 #summary { margin: 0; font-size: 14px; color: var(--quiet); }
 
 #controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 32px; padding: 4px 16px 10px; }
-[data-step="1"] #controls { display: none; }
+/* Which parts each page has. */
+[data-step="list"] main > :not(#list), body:not([data-step="list"]) #list,
+[data-step="results"] :is(#map-area, #phase), body:not([data-step="results"]) #results,
+[data-step="model"] #controls, [data-step="list"] #scenario-label { display: none; }
 .slider { flex: 1 1 200px; max-width: 420px; }
 output { color: var(--quiet); }
 .track { position: relative; display: block; padding-bottom: 16px; }
@@ -117,8 +189,8 @@ input[type="radio"] { accent-color: var(--signal); margin: 0; }
 
 #map-area { position: relative; flex: 1; min-height: 0; background: #f3f5f4; color-scheme: light; }
 #map { position: absolute; inset: 0; font: inherit; }
-[data-status="loading"] #map-area::before,
-[data-status="slow"] #map-area::before {
+[data-status="loading"] :is(#map-area, #results)::before,
+[data-status="slow"] :is(#map-area, #results)::before {
   content: "Updating";
   position: absolute;
   z-index: 2;
@@ -162,13 +234,15 @@ input[type="radio"] { accent-color: var(--signal); margin: 0; }
 @media (max-width: 900px) {
   body { display: block; height: auto; }
   nav { padding: 0; border-right: 0; border-bottom: 1px solid var(--line); }
-  #steps { display: grid; grid-template-columns: repeat(3, 1fr); }
-  nav button { height: 100%; padding: 8px 10px; gap: 8px; border-left: 0; border-bottom: 3px solid transparent; }
+  #steps { display: grid; grid-template-columns: repeat(5, 1fr); }
+  nav button { flex-direction: column; height: 100%; padding: 8px; gap: 2px; font-size: 13px; line-height: 1.2; border-left: 0; border-bottom: 3px solid transparent; }
   nav button[aria-current] { border-bottom-color: var(--signal); }
   nav button small { display: none; }
   #tiles { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   #tiles div { border-bottom: 1px solid var(--line); }
   #map-area { flex: none; }
+  .dataset, #feeder { flex: 1; width: 100%; min-width: 0; }
+  .table { max-height: 80dvh; }
   #map { position: relative; height: 70dvh; min-height: 360px; }
   #legend { position: static; max-width: none; border-radius: 0; }
 }

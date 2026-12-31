@@ -24,7 +24,7 @@ const feature = <G extends LineString | Point>(geometry: G, properties: Record<s
 export function toFeatures(topology: Topology, result: ScenarioResult | null, step: Step, phase: Phase): Features {
   const at = new Map(topology.buses.map((bus) => [bus.id, bus]));
   const point = (bus: Bus): Point => ({ type: "Point", coordinates: place(topology, bus.x, bus.y) });
-  const vm = result && step > 1 ? voltages(result, step) : null;
+  const vm = result && step !== "model" ? voltages(result, step) : null;
 
   const lines = topology.lines.map((line, index) => {
     const ends = [at.get(line.from)!, at.get(line.to)!];
@@ -36,13 +36,13 @@ export function toFeatures(topology: Topology, result: ScenarioResult | null, st
 
   const buses = topology.buses.map((bus) => {
     const value = vm ? busVoltage(bus, vm, phase) : null;
-    const known = value === null ? (step > 1 ? { empty: true } : {}) : { value, outside: isOutside(value) };
+    const known = value === null ? (step !== "model" ? { empty: true } : {}) : { value, outside: isOutside(value) };
     return feature(point(bus), { id: bus.id, ...known });
   });
 
   const visible = (device: Device) =>
-    step === 1 || device.kind === "source" || (step === 3 && (device.kind === "regulator" || device.kind === "bank"));
-  const moved = movedControls(topology, step === 3 ? result : null);
+    step === "model" || device.kind === "source" || (step === "controls" && (device.kind === "regulator" || device.kind === "bank"));
+  const moved = movedControls(topology, step === "controls" ? result : null);
   const devices = topology.devices.filter(visible).map((device) =>
     feature(point(at.get(device.bus)!), { kind: device.kind, changed: moved.has(device) }));
 

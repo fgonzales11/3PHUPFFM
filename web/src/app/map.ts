@@ -38,6 +38,7 @@ export function createMap(container: HTMLElement, store: Store) {
   const popup = new Popup({ maxWidth: "320px" });
   let selected: Item[] | null = null;
   let shown: Topology | null = null;
+  let fitted: Topology | null = null;
   let streets: Promise<StyleSpecification> | null = null;
   let styled: "plain" | "streets" = "plain";
   popup.on("close", () => (selected = null));
@@ -103,8 +104,8 @@ export function createMap(container: HTMLElement, store: Store) {
     const features: Features | null = topology && toFeatures(topology, result, step, phase);
     for (const name of ["lines", "buses", "devices"] as const)
       (map.getSource(name) as GeoJSONSource).setData(features?.[name] ?? { type: "FeatureCollection", features: [] });
-    map.setLayoutProperty("devices", "visibility", step === 3 ? "none" : "visible");
-    map.setLayoutProperty("controls", "visibility", step === 3 ? "visible" : "none");
+    map.setLayoutProperty("devices", "visibility", step === "controls" ? "none" : "visible");
+    map.setLayoutProperty("controls", "visibility", step === "controls" ? "visible" : "none");
   }
 
   /** The street map for real coordinates; without it the feeder is drawn on a plain ground. */
@@ -131,15 +132,17 @@ export function createMap(container: HTMLElement, store: Store) {
   }
 
   store.subscribe(() => {
-    const { topology } = store.state;
+    const { topology, step } = store.state;
     if (topology !== shown) {
       shown = topology;
       popup.remove();
-      if (topology) {
-        map.resize();           // the texts above the map have just changed its height
-        map.fitBounds(bounds(topology), { padding: 48, animate: false });
-        void setBasemap(topology);
-      }
+    }
+    if (step === "list" || step === "results") return;          // the map is hidden and has no size
+    if (topology && topology !== fitted) {
+      fitted = topology;
+      map.resize();             // the texts above the map have just changed its height
+      map.fitBounds(bounds(topology), { padding: 48, animate: false });
+      void setBasemap(topology);
     }
     draw();
     if (selected && topology) popup.setDOMContent(content(topology, selected));
