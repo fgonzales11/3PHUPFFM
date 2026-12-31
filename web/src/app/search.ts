@@ -29,9 +29,9 @@ export function matcher(query: string) {
 
 const textOf = ({ category, subset, label, name }: Feeder) => `${category} ${subset} ${label} ${name}`;
 
-export function searchFeeders(query: string): Feeder[] {
+export function searchFeeders(query: string, feeders: Feeder[] = FEEDERS): Feeder[] {
   const matches = matcher(query);
-  return FEEDERS.filter((feeder) => matches(textOf(feeder)));
+  return feeders.filter((feeder) => matches(textOf(feeder)));
 }
 
 export function filterNetworks(rows: NetworkRow[], filter: NetworkFilter): NetworkRow[] {

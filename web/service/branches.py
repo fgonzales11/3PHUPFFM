@@ -20,8 +20,11 @@ class Network(NamedTuple):
 
 
 def load_network(path):
-    tables = read_network(path)
-    feeder = load_smartds(tables, path.stem)
+    return build_network(read_network(path), path.stem)
+
+
+def build_network(tables, name):
+    feeder = load_smartds(tables, name)
     return Network(feeder, Branches(tables, feeder), tables)
 
 

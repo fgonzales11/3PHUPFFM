@@ -41,7 +41,7 @@ header {
 h1 { margin: 0 auto 0 0; font-size: 20px; font-weight: 600; }
 h1 span { font-weight: 400; color: var(--quiet); }
 header label { display: flex; align-items: center; gap: 8px; color: var(--quiet); }
-select, input:is([type="text"], [type="search"], [type="number"]), .filters button {
+select, input:is([type="text"], [type="search"], [type="number"]), .filters button, .import button {
   font: inherit;
   color: var(--text);
   background: var(--panel);
@@ -110,10 +110,15 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .filters [type="search"] { width: 230px; }
 .filters [type="number"] { width: 84px; }
 .filters select { max-width: 250px; }
-.filters button { cursor: pointer; padding-inline: 12px; }
+:is(.filters, .import) button { cursor: pointer; padding-inline: 12px; }
 .filters button:hover { border-color: var(--quiet); }
 :is(#list, #results) > p { margin: 0; padding: 0 16px 8px; font-size: 14px; color: var(--quiet); }
 .note:empty { display: none; }
+.import { padding: 14px 16px 0; }
+.import summary { width: fit-content; color: var(--signal); font-weight: 500; }
+.import p { max-width: 78ch; margin: 8px 0; font-size: 14px; color: var(--quiet); }
+.import p.warn { color: var(--signal); }
+.import p:empty { display: none; }
 
 [role="tablist"] { display: flex; overflow-x: auto; padding: 0 8px; border-bottom: 1px solid var(--line); }
 [role="tab"] {
@@ -189,6 +194,10 @@ fieldset label:has(:checked) { color: var(--text); }
 input[type="radio"] { accent-color: var(--signal); margin: 0; }
 
 #notices p { margin: 0; padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--line); font-size: 14px; }
+
+#import-notes { flex: none; max-height: 30%; overflow-y: auto; border-top: 1px solid var(--line); padding: 6px 16px; background: var(--panel); font-size: 14px; }
+#import-notes ul { margin: 4px 0; padding-left: 20px; }
+summary { cursor: pointer; }
 
 #map-area { position: relative; flex: 1; min-height: 0; background: #f3f5f4; color-scheme: light; }
 #map { position: absolute; inset: 0; font: inherit; }

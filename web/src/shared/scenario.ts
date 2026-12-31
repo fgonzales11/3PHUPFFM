@@ -32,13 +32,17 @@ export const PRESETS: Record<PresetKey, { label: string; load: number; solar: nu
 export const MAX_LOAD = 10;
 export const MAX_SOLAR = 2;
 export const STEP = 0.05;
+export const MAX_IMPORT_BYTES = 50_000_000;
+
+/** The service gives an imported network a name that only its visitor knows. */
+export const isImport = (name: string) => /^import-[\w-]{22}$/.test(name);
 
 const names = new Set(FEEDERS.map((feeder) => feeder.name));
 
 /** A scenario from query parameters, or the reason it cannot be run. */
 export function parseScenario(params: URLSearchParams): Scenario | { status: 400 | 404; error: string } {
   const feeder = params.get("feeder") ?? "";
-  if (!names.has(feeder)) return { status: 404, error: "Unknown feeder" };
+  if (!names.has(feeder) && !isImport(feeder)) return { status: 404, error: "Unknown feeder" };
   const load = multiple(params.get("load"), MAX_LOAD);
   const solar = multiple(params.get("solar"), MAX_SOLAR);
   if (load === null) return { status: 400, error: `Load must be 0 to ${MAX_LOAD} in steps of ${STEP}` };

@@ -1,0 +1,19 @@
+Clear
+New Circuit.t bus1=src basekv=12.47 pu=1.02 angle=10 R1=.1 X1=.5 R0=.2 X0=.9
+New Linecode.a nphases=3 units=km rmatrix=[.3|.1 .32|.1 .12 .3] xmatrix=[1|.4 1.1|.4 .45 1] cmatrix=[10|-2 10|-2 -2 10]
+New Line.first bus1=src bus2=b linecode=a length=3 units=km
+
+New Line.swap bus1=b.1.2.3 bus2=c.2.3.1 linecode=a length=2
+New Line.sw bus1=c bus2=d switch=y
+New Line.off bus1=b bus2=d linecode=a length=1 enabled=n
+New Line.one phases=1 bus1=d.3 bus2=e.1 r1=.5 x1=.6 c1=9 length=5 units=mi
+New Line.ends bus1=d bus2=g linecode=a length=9000 units=ft
+New Load.a phases=1 bus1=e.1 kv=7.2 kw=300 kvar=100
+New Load.g phases=1 bus1=g.1 kv=7.2 kw=300 kvar=100
+New Load.g3 phases=1 bus1=g.3 kv=7.2 kw=200 kvar=100
+Open Line.sw 1 2
+Open Line.ends 2 2
+Set VoltageBases=[12.47 4.16 .48 .24 .208]
+CalcVoltageBases
+BatchEdit Load..* vminpu=.5 vmaxpu=2
+Solve

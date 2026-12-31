@@ -1,0 +1,24 @@
+Clear
+New Circuit.t bus1=src basekv=12.47 pu=1.02 angle=10 R1=.1 X1=.5 R0=.2 X0=.9
+New Linecode.a nphases=3 units=km rmatrix=[.3|.1 .32|.1 .12 .3] xmatrix=[1|.4 1.1|.4 .45 1] cmatrix=[10|-2 10|-2 -2 10]
+New Line.first bus1=src bus2=b linecode=a length=3 units=km
+
+New Transformer.dy phases=3 windings=2 buses=(b e) kvs=(12.47 .48) kvas=(500 500) conns=(delta wye) %rs=(1 1) xhl=5
+New Transformer.yd phases=3 windings=2 buses=(b f) kvs=(12.47 .48) kvas=(500 500) conns=(wye delta) %rs=(1 1) xhl=5
+New Transformer.lead phases=3 windings=2 buses=(b g) kvs=(12.47 .48) kvas=(500 500) conns=(delta wye) xhl=5 LeadLag=Lead
+New Transformer.dd phases=3 windings=2 buses=(b h) kvs=(12.47 .48) kvas=(500 400) conns=(delta delta) taps=(1.025 .975)
+New Transformer.dyy phases=3 windings=3 buses=(b i j) kvs=(12.47 4.16 .48) kvas=(1000 1000 500) conns=(delta wye wye)
+~ %rs=(.5 .5 .5) xhl=6 xht=9 xlt=5 %noloadloss=.2 %imag=.3
+New Transformer.up phases=3 windings=2 buses=(e k) kvs=(.48 4.16) kvas=(300 300) conns=(wye delta) xhl=4
+New Load.e phases=1 bus1=e.1 kv=.277 kw=60 kvar=20
+New Load.f phases=1 bus1=f.1.2 kv=.48 kw=60 kvar=20 conn=delta
+New Load.g phases=1 bus1=g.2 kv=.277 kw=60 kvar=20
+New Load.h phases=3 bus1=h kv=.48 kw=200 kvar=80 conn=delta
+New Load.h2 phases=1 bus1=h.2.3 kv=.48 kw=30 kvar=8 conn=delta
+New Load.i phases=1 bus1=i.3 kv=2.4 kw=150 kvar=50
+New Load.j phases=2 bus1=j.1.2 kv=.48 kw=90 kvar=30
+New Load.k phases=3 bus1=k kv=4.16 kw=90 kvar=30 conn=delta
+Set VoltageBases=[12.47 4.16 .48 .24 .208]
+CalcVoltageBases
+BatchEdit Load..* vminpu=.5 vmaxpu=2
+Solve

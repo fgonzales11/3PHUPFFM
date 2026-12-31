@@ -1,3 +1,4 @@
+import { isImport } from "../shared/scenario.ts";
 import type { Bus, Device, Line, ScenarioResult, Topology } from "../shared/types.ts";
 import type { Phase, State } from "./store.ts";
 
@@ -128,7 +129,7 @@ export function notices(state: State): string[] {
   if (status === "missing") return ["This feeder could not be loaded. Reload the page or select another feeder."];
   const live = {
     slow: "Waiting for the model. After a quiet period it can take a minute to start.",
-    unavailable: "The live model is not available. The four scenarios still work.",
+    unavailable: `The live model is not available. ${isImport(state.feeder) ? "Try again in a minute." : "The four scenarios still work."}`,
     limited: "Too many requests. Wait a minute and try again.",
     ready: null,
     loading: null,
@@ -137,6 +138,7 @@ export function notices(state: State): string[] {
   if (!topology || !result) return list;
   if (step === "list") return list;
   if (step === "model") {
+    if (isImport(state.feeder)) return [...list, ...importNotices(topology)];
     list.push(topology.geographic
       ? "SMART-DS is a synthetic dataset placed on real streets. It is not a utility's network."
       : "Synthetic feeder: positions are schematic, without a real location.");
@@ -145,6 +147,14 @@ export function notices(state: State): string[] {
   if (live && (result.load !== state.load || result.solar !== state.solar))
     list.push(`Still showing load ${result.load.toFixed(2)} and solar ${result.solar.toFixed(2)}.`);
   return [...list, ...(step === "flow" ? flowNotices(result) : controlNotices(topology, result))];
+}
+
+function importNotices({ geographic, totals }: Topology): string[] {
+  return [
+    "3PHUPFFM can be less accurate on networks unlike those it was trained on. The Results page shows the difference from the exact solver.",
+    ...(geographic ? [] : ["The file gives no longitude and latitude, so the map is not to scale."]),
+    ...(totals.pv ? ["Every generator is listed as PV and follows the solar slider."] : []),
+  ];
 }
 
 const DIVERGED = "The exact solver does not converge at this load, so no voltages are shown.";

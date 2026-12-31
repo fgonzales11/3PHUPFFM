@@ -9,6 +9,7 @@
     "data": "cd .. && PYTHONPATH=model:web model/.venv/bin/python -m service.build_static",
     "dev": "cf dev",
     "build": "cf build",
+    "space": "vite build --config space/vite.config.ts && cd .. && PYTHONPATH=model:web model/.venv/bin/python -m service.build_space",
     "test": "vitest run",
     "typecheck": "cf workers types && tsc -p tsconfig.worker.json && tsc"
   },

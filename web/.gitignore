@@ -3,3 +3,4 @@ dist/
 .cloudflare/
 .wrangler/
 /public/feeders/
+/.space/

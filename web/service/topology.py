@@ -105,7 +105,7 @@ def _buses(entry, feeder, net, split):
     geo = net["bus_geo"].groupby(level=0).first()
     columns, digits = (("Longitude", "Latitude"), 6) if entry.geographic else (("x", "y"), 5)
     x, y = (geo[c].to_dict() for c in columns)
-    if not entry.geographic:
+    if not entry.geographic and entry.path:         # an imported network is in place already
         x, y = _connected(net, x, y)
     kv = net["bus"]["vn_kv"].groupby(level=0).first().to_dict()
     buses, row = {}, 0

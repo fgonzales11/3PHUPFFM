@@ -1,0 +1,20 @@
+Clear
+New Circuit.t bus1=src basekv=12.47 pu=1.02 angle=10 R1=.1 X1=.5 R0=.2 X0=.9
+New Linecode.a nphases=3 units=km rmatrix=[.3|.1 .32|.1 .12 .3] xmatrix=[1|.4 1.1|.4 .45 1] cmatrix=[10|-2 10|-2 -2 10]
+New Line.first bus1=src bus2=b linecode=a length=3 units=km
+
+New Transformer.dy phases=3 windings=2 buses=(b e.1.2.3.4) kvs=(12.47 .48) kvas=(500 500) conns=(delta wye) xhl=5
+~ rneut=2 xneut=.5
+New Linecode.q nphases=4 units=km rmatrix=[.3|.1 .3|.1 .1 .3|.1 .1 .1 .5] xmatrix=[.6|.2 .6|.2 .2 .6|.2 .2 .2 .7]
+New Line.q phases=4 bus1=e.1.2.3.4 bus2=f.1.2.3.4 linecode=q length=80 units=m
+New Reactor.gf phases=1 bus1=f.4 bus2=f.0 r=5 x=0
+New Line.guard phases=4 bus1=b.1.2.3.0 bus2=h.1.2.3.0 linecode=q length=2
+New Load.a phases=1 bus1=f.1.4 kv=.277 kw=40 kvar=12
+New Load.b phases=3 bus1=f.1.2.3.4 kv=.48 kw=60 kvar=20
+New Load.c phases=1 bus1=f.2 kv=.277 kw=10 kvar=2
+New Load.d phases=1 bus1=f.2.3 kv=.48 kw=20 kvar=2 conn=delta
+New Load.h phases=1 bus1=h.2 kv=7.2 kw=400 kvar=100
+Set VoltageBases=[12.47 4.16 .48 .24 .208]
+CalcVoltageBases
+BatchEdit Load..* vminpu=.5 vmaxpu=2
+Solve

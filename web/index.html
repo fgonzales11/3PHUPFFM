@@ -30,6 +30,20 @@
     </nav>
     <main>
       <section id="list" aria-label="Network Model List">
+        <details class="import">
+          <summary>Import network</summary>
+          <p>
+            OpenDSS (.dss), MATPOWER (.m, .mat), PSS/E (.raw), PowerFactory (.dgs) or a 3PHUPFFM pickle (.pkl), up to 50 MB.
+            If the model has several files, choose all of them, or a .zip of the folder.
+          </p>
+          <p>
+            Your files are sent to this site's server and read there. The server keeps the network in memory only, until other
+            imports replace it or it restarts. The network leaves this list when you reload the page.
+          </p>
+          <button type="button">Choose files</button>
+          <input type="file" multiple hidden accept=".dss,.m,.mat,.raw,.dgs,.pkl,.pickle,.zip,.csv,.txt" aria-label="Files of the network" />
+          <p role="status"></p>
+        </details>
         <form class="filters">
           <label>Search <input type="search" name="text" placeholder="Name, region or voltage" /></label>
           <label>Category <select name="category"></select></label>
@@ -69,6 +83,7 @@
         </fieldset>
       </div>
       <div id="notices" role="status"></div>
+      <details id="import-notes" hidden><summary></summary><ul></ul></details>
       <section id="map-area" aria-label="Map of the feeder">
         <div id="map"></div>
         <div id="legend"></div>

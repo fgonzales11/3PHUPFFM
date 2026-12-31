@@ -2,10 +2,11 @@ import "@fontsource/barlow/latin-400.css";
 import "@fontsource/barlow/latin-500.css";
 import "@fontsource/barlow/latin-600.css";
 import "./styles.css";
-import { FEEDERS, MAX_LOAD, MAX_SOLAR, PRESETS, presetOf, STEP, toStep, type PresetKey } from "../shared/scenario.ts";
+import { MAX_LOAD, MAX_SOLAR, PRESETS, presetOf, STEP, toStep, type PresetKey } from "../shared/scenario.ts";
 import { notices, summary, tiles, voltageTitle } from "./format.ts";
 import { COLOURS, createMap, VOLTAGE_SCALE } from "./map.ts";
 import { createCombobox } from "./combobox.ts";
+import { createImports } from "./imports.ts";
 import { createList } from "./list.ts";
 import { createResults } from "./resultsPage.ts";
 import { createStore, type Phase, type Step } from "./store.ts";
@@ -14,7 +15,8 @@ import { createStore, type Phase, type Step } from "./store.ts";
 const FIRST = "p3rhs0_1247--p3rdt836";
 
 const get = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
-const store = createStore((input, init) => fetch(input, init));
+const imports = createImports((input, init) => fetch(input, init));
+const store = createStore((input, init) => fetch(input, init), imports);
 const { state } = store;
 
 /** From the list or the Dataset box. A network that is already open keeps its scenario. */
@@ -22,8 +24,8 @@ function choose(name: string) {
   if (name !== state.feeder || state.status === "missing") store.selectFeeder(name);
   if (state.step === "list") store.setStep("model");
 }
-const dataset = createCombobox(get("feeder"), get("feeder-list"), choose);
-const list = createList(get("list"), choose);
+const dataset = createCombobox(get("feeder"), get("feeder-list"), imports.networks, choose);
+const list = createList(get("list"), imports, choose);
 const results = createResults(get("results"), store);
 
 const scenario = get<HTMLSelectElement>("scenario");
@@ -62,7 +64,7 @@ function render() {
   const { step, topology } = state;
   document.body.dataset.step = step;
   document.body.dataset.status = state.status;
-  dataset.set(FEEDERS.find((entry) => entry.name === state.feeder) ?? null);
+  dataset.set(imports.networks().find((entry) => entry.name === state.feeder) ?? null);
   scenario.value = presetOf(state) ?? "";
   custom.hidden = presetOf(state) !== null;
   for (const button of steps) {
@@ -97,6 +99,11 @@ function render() {
   const lines = notices(state).map((text) => element("p", text));
   const box = get("notices");
   if (box.textContent !== lines.map((line) => line.textContent).join("")) box.replaceChildren(...lines);
+  const assumed = (step === "model" && imports.find(state.feeder)?.notes) || [];
+  const details = get("import-notes");
+  details.hidden = assumed.length === 0;
+  details.querySelector("summary")!.textContent = `Import notes (${assumed.length})`;
+  details.querySelector("ul")!.replaceChildren(...assumed.map((text) => element("li", text)));
   drawLegend();
   results.draw();
 }

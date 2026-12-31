@@ -8,6 +8,8 @@ const IDLE_MS = 5 * 60_000;
 /** Once the service has answered, longer silences mean that it hangs. */
 const HEALTH_LIMIT_MS = 10_000;
 const ANSWER_LIMIT_MS = 30_000;
+/** The service itself stops reading files after 90 s. */
+const IMPORT_LIMIT_MS = 150_000;
 const MAX_WAITING = 4;
 
 /** The gateway: checks and limits every request, and is itself never cached. */
@@ -15,10 +17,16 @@ export default {
   fetch(request, env, ctx) {
     return handleApi(request, {
       allow: async (key) => (await env.LIMITER.limit({ key })).success,
-      compute: (path) => ctx.exports.Scenarios.fetch(new Request(`https://model${path}`, { signal: request.signal })),
+      compute: (path, body) => body === undefined
+        ? ctx.exports.Scenarios.fetch(new Request(`https://model${path}`, { signal: request.signal }))
+        : ctx.exports.ModelServer.getByName("model").fetch(new Request(`https://model${path}`, {
+          method: "POST", body, headers: size(request), signal: request.signal })),
     });
   },
 } satisfies ExportedHandler<Env>;
+
+/** The service needs the length of the files in advance. */
+const size = (request: Request) => ({ "Content-Length": request.headers.get("Content-Length") ?? "" });
 
 /** Results of the model. Cached (cloudflare.config.ts): one scenario always has one result. */
 export class Scenarios extends WorkerEntrypoint<Env> {
@@ -49,7 +57,9 @@ export class ModelServer extends DurableObject<Env> {
       try {
         const answer = await this.container
           .getTcpPort(PORT)
-          .fetch(`http://container${new URL(request.url).pathname}`, { signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
+          .fetch(`http://container${new URL(request.url).pathname}`, request.method === "POST"
+            ? { method: "POST", body: request.body, headers: request.headers, signal: AbortSignal.timeout(IMPORT_LIMIT_MS) }
+            : { signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
         return new Response(await answer.arrayBuffer(), answer);
       } catch (error) {
         if (error instanceof Error && error.name === "TimeoutError") await this.replace();

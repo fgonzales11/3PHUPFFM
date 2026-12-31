@@ -1,0 +1,15 @@
+Clear
+New Circuit.switches basekv=12.47 bus1=s
+New Line.a bus1=s bus2=a length=2 units=km
+New Line.b bus1=a bus2=b length=2 units=km
+New Line.tie1 bus1=s bus2=b switch=y
+New Line.tie2 bus1=a bus2=b switch=y
+New Line.tie3 bus1=s bus2=a switch=y
+New SwtControl.one switchedobj=Line.tie1 switchedterm=1 action=c
+Edit SwtControl.one action=o
+New SwtControl.two switchedobj=Line.tie2 switchedterm=2 state=open action=c lock=y
+Open Line.tie3 1
+New Load.b bus1=b kv=12.47 kw=3000 kvar=900
+Set voltagebases=[12.47]
+Calcvoltagebases
+Solve

@@ -15,7 +15,7 @@ class Entry(NamedTuple):
     label: str
     category: str
     subset: str
-    path: Path
+    path: Path | None       # None for an imported network
     geographic: bool        # longitude and latitude; otherwise local x/y in km
 
 

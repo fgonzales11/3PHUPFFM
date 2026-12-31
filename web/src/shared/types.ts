@@ -77,6 +77,14 @@ export interface Flows {
 /** Numbers of the network list, by network. */
 export type NetworkIndex = Record<string, Pick<Topology["totals"], "buses" | "lines" | "transformers" | "loads" | "pv" | "loadKw">>;
 
+/** Answer to POST /api/import. */
+export interface ImportAnswer {
+  topology: Topology;
+  /** The kind of file. */
+  subset: string;
+  notes: string[];
+}
+
 export interface ScenarioResult {
   feeder: string;
   load: number;

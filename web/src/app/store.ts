@@ -1,5 +1,6 @@
 import { PRESETS, presetOf } from "../shared/scenario.ts";
 import type { ScenarioResult, Topology } from "../shared/types.ts";
+import type { Imports } from "./imports.ts";
 
 /** The pages, in their order. */
 export type Step = "list" | "model" | "flow" | "controls" | "results";
@@ -26,7 +27,7 @@ export type Store = ReturnType<typeof createStore>;
 const PAUSE_MS = 250;
 const SLOW_MS = 2000;
 
-export function createStore(fetcher: typeof fetch) {
+export function createStore(fetcher: typeof fetch, imports?: Pick<Imports, "find" | "renew">) {
   const state: State = {
     feeder: "", topology: null, result: null, ...values(PRESETS.base), step: "list", phase: "worst", settled: false, status: "loading",
   };
@@ -54,6 +55,23 @@ export function createStore(fetcher: typeof fetch) {
     return (await response.json()) as T;
   }
 
+  /** Asks the live model. */
+  async function solve(feeder: string, load: number, solar: number, signal: AbortSignal) {
+    const own = imports?.find(feeder);
+    const ask = () => read<ScenarioResult>(
+      `/api/scenario?${new URLSearchParams({ feeder: own?.remote ?? feeder, load: String(load), solar: String(solar) })}`, signal);
+    try {
+      return await ask();
+    } catch (error) {
+      if (!own || !(error instanceof HttpError) || error.status !== 404) throw error;
+      await imports!.renew(own, signal);
+      return ask();
+    }
+  }
+
+  const liveFailure = (error: unknown) => (error instanceof HttpError && error.status === 429 ? "limited" : "unavailable");
+  const slowSoon = () => timers.push(setTimeout(() => update({ status: "slow" }), SLOW_MS));
+
   /** Runs `work` and applies its outcome, unless something newer has begun. */
   async function apply(signal: AbortSignal, work: Promise<Partial<State>>, failed: (error: unknown) => State["status"]) {
     let change: Partial<State>;
@@ -77,7 +95,13 @@ export function createStore(fetcher: typeof fetch) {
 
     selectFeeder(feeder: string) {
       const signal = begin();
-      update({ feeder, topology: null, result: null, ...values(PRESETS.base), status: "loading" });
+      const own = imports?.find(feeder);
+      update({ feeder, topology: own?.topology ?? null, result: null, ...values(PRESETS.base), status: "loading" });
+      if (own) {
+        slowSoon();
+        void apply(signal, solve(feeder, 1, 1, signal).then((result) => ({ result })), liveFailure);
+        return;
+      }
       const files = Promise.all([
         read<Topology>(`/feeders/${feeder}/topology.json`, signal),
         read<ScenarioResult>(`/feeders/${feeder}/base.json`, signal),
@@ -90,17 +114,14 @@ export function createStore(fetcher: typeof fetch) {
       const signal = begin();
       update({ load, solar, status: "loading" });
       const preset = presetOf({ load, solar });
-      if (preset) {
+      if (preset && !imports?.find(state.feeder)) {
         const file = read<ScenarioResult>(`/feeders/${state.feeder}/${preset}.json`, signal);
         void apply(signal, file.then((result) => ({ result })), () => "unavailable");
         return;
       }
       timers.push(setTimeout(() => {
-        timers.push(setTimeout(() => update({ status: "slow" }), SLOW_MS));
-        const query = new URLSearchParams({ feeder: state.feeder, load: String(load), solar: String(solar) });
-        const answer = read<ScenarioResult>(`/api/scenario?${query}`, signal);
-        void apply(signal, answer.then((result) => ({ result })), (error) =>
-          error instanceof HttpError && error.status === 429 ? "limited" : "unavailable");
+        slowSoon();
+        void apply(signal, solve(state.feeder, load, solar, signal).then((result) => ({ result })), liveFailure);
       }, PAUSE_MS));
     },
 

@@ -2,13 +2,13 @@ import type { Feeder } from "../shared/scenario.ts";
 import { searchFeeders } from "./search.ts";
 
 /** A text box that searches the networks; the choice is made in the list below it. */
-export function createCombobox(input: HTMLInputElement, list: HTMLElement, choose: (feeder: string) => void) {
+export function createCombobox(input: HTMLInputElement, list: HTMLElement, networks: () => Feeder[], choose: (feeder: string) => void) {
   let current: Feeder | null = null;
   let options: HTMLElement[] = [];
   let active = -1;
 
   function open(query: string) {
-    const found = searchFeeders(query);
+    const found = searchFeeders(query, networks());
     options = [];
     const groups = [...new Set(found.map((feeder) => feeder.category))].map((category, i) => {
       const group = document.createElement("div");
