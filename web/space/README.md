@@ -50,7 +50,7 @@ had to assume is listed under "Import notes".
 This is a Docker Space. One Python process (`web/service/space.py`) serves the page and runs the model with
 PyTorch, one calculation at a time. The four scenarios in the menu were computed in advance; sliders and
 imported networks use the live model. `site.tar` holds the built page and the results computed in advance,
-`networks.tar.gz` the networks. The source is `web/` in
+`networks.tar.gz` the networks. The server's code is in `web/` of this repository; the model comes from
 [fgonzales11/3PHUPFFM](https://github.com/fgonzales11/3PHUPFFM).
 
 The model predicts voltages; currents and powers are worked out from them. The street map comes from
