@@ -1,4 +1,4 @@
-"""CYME (CYMDIST) studies saved as SQLite databases.
+"""CYME (CYMDIST) studies, from any of the files that :mod:`.cyme_files` reads.
 
 A CYME section joins two nodes and carries a chain of devices: at its "from" end, in the
 middle (usually the line) and at its "to" end. Every device in the chain becomes one
@@ -6,20 +6,17 @@ branch, with extra buses between them.
 """
 
 from collections import defaultdict, deque
-from itertools import permutations
 import math
 from pathlib import Path
-import sqlite3
 
 import numpy as np
 
 from .builder import (Builder, Conductor, ConversionError, kron_reduce, listing, overhead_matrices, sequence_matrix,
                       warn)
+from .cyme_files import CONNECTIONS, FIXED_TAP, POSITIONS, read_study
 
 PHASES = {0: (), 1: (1,), 2: (2,), 3: (3,), 4: (1, 2), 5: (1, 3), 6: (2, 3), 7: (1, 2, 3)}
 _DELTA = {1: (1, 2), 2: (2, 3), 3: (3, 1), 4: (1, 2), 5: (3, 1), 6: (2, 3)}
-# Which phase hangs at which position of the pole: A, B, C, AB, AC, BA, ..., CBA.
-_POSITIONS = [order for n in (1, 2, 3) for order in permutations((1, 2, 3), n)]
 
 # Device type numbers confirmed on a real study. Any other device is found through the
 # table that lists its number.
@@ -29,12 +26,13 @@ _SWITCHES = ("CYMSWITCH", "CYMBREAKER", "CYMFUSE", "CYMRECLOSER", "CYMSECTIONALI
 _LINES = ("CYMOVERHEADBYPHASE", "CYMOVERHEADLINEUNBALANCED", "CYMOVERHEADLINE", "CYMUNDERGROUNDLINE")
 _ATTACHED = ("CYMLOAD", "CYMSHUNTCAPACITOR")
 _SUPPORTED = (*_LINES, "CYMREGULATOR", "CYMTRANSFORMER", *_SWITCHES, *_ATTACHED)
-_WINDINGS = {0: ("y", "y"), 1: ("d", "y"), 2: ("y", "d"), 3: ("yn", "yn"), 4: ("d", "d"), 7: ("d", "yn"),
-             8: ("yn", "d"), 9: ("y", "yn"), 10: ("yn", "y")}
+_WINDINGS = {code: tuple({"Yg": "yn", "Y": "y", "D": "d"}[side] for side in name.split("_"))
+             for code, name in CONNECTIONS.items() if "O" not in name}          # without the open deltas
 
 
 def from_cyme(path, network=None, frequency=60.0, source_impedance=False, load_model=None, load_year=None):
-    """Convert a CYME study.
+    """Convert a CYME study: a database (SQLite or Access .mdb), a self-contained study (.sxst) or an ASCII
+    export, given as its folder or as any of its three files.
 
     ``network`` selects one feeder by its NetworkId. The source holds its operating voltage
     at the source node; ``source_impedance=True`` puts the study's source impedance behind it.
@@ -44,7 +42,7 @@ def from_cyme(path, network=None, frequency=60.0, source_impedance=False, load_m
     study = _Study(path, network)
     try:
         return _Converter(study, frequency, source_impedance, load_model, load_year).convert()
-    except IndexError as exc:                     # sqlite3.Row raises this for an absent column
+    except IndexError as exc:                     # a row raises this for an absent column
         raise ConversionError(f"{path}: a column this converter needs is missing ({exc})") from exc
 
 
@@ -53,16 +51,7 @@ class _Study:
 
     def __init__(self, path, network):
         self.path, self.network = Path(path), network
-        try:
-            with sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True) as connection:
-                connection.row_factory = sqlite3.Row
-                self.tables = {name.upper(): name for name, in connection.execute(
-                    "select name from sqlite_master where type in ('table', 'view')")}
-                self.data = {key: connection.execute(f'select * from "{name}"').fetchall()
-                             for key, name in self.tables.items() if key in _TABLES}
-            connection.close()
-        except sqlite3.DatabaseError as exc:
-            raise ConversionError(f"{path}: not a readable SQLite database ({exc})") from exc
+        self.data = read_study(self.path, _TABLES)
         if not self.data.get("CYMSECTION"):
             raise ConversionError(f"{path}: no CYME sections found; expected the tables of a CYME study")
         if network is not None:
@@ -72,7 +61,7 @@ class _Study:
 
     def rows(self, table):
         rows = self.data.get(table, [])
-        if self.network is not None and rows and "NetworkId" in rows[0].keys():
+        if self.network is not None and rows and _has(rows[0], "NetworkId"):
             rows = [row for row in rows if row["NetworkId"] == self.network]
         return rows
 
@@ -87,7 +76,7 @@ class _Study:
 
 
 _TABLES = {"CYMSECTION", "CYMSECTIONDEVICE", "CYMNODE", "CYMSOURCE", "CYMEQUIVALENTSOURCE", "CYMCUSTOMERLOAD",
-           "CYMCONSUMERCLASSLOADMODEL", "CYMLDCSETTINGS", "CYMEQSOURCE", "CYMEQREGULATOR", "CYMEQTRANSFORMER",
+           "CYMCONSUMERCLASS", "CYMCONSUMERCLASSLOADMODEL", "CYMLDCSETTINGS", "CYMEQSOURCE", "CYMEQREGULATOR", "CYMEQTRANSFORMER",
            "CYMEQCONDUCTOR", "CYMEQGEOMETRICALARRANGEMENT", "CYMEQOVERHEADLINE", "CYMEQCABLE",
            "CYMEQOVERHEADLINEUNBALANCED", *_SUPPORTED}
 
@@ -100,6 +89,24 @@ def _number(row, column, default=0.0):
         return float(value)
     except ValueError as exc:
         raise ConversionError(f"{column} = {value!r} is not a number") from exc
+
+
+def _has(row, column):
+    """Whether this version's table has the column, in whatever case."""
+    try:
+        row[column]
+    except IndexError:
+        return False
+    return True
+
+
+def _optional(row, column, default=0.0):
+    """A number from a column that only some versions have."""
+    return _number(row, column, default) if _has(row, column) else default
+
+
+def _text(row, column):
+    return row[column] if _has(row, column) else None
 
 
 def _phases(value, label):
@@ -116,6 +123,7 @@ class _Converter:
         self.devices = {table: study.by_device(table) for table in _SUPPORTED}
         self.line_types = {}
         self.notes = defaultdict(list)
+        self.unsupplied = defaultdict(float)          # kW of loads on phases that are not there
 
     # ---- topology -------------------------------------------------------------------
 
@@ -155,12 +163,14 @@ class _Converter:
         return build.finish()
 
     def _device(self, row):
-        key, kind = (row["NetworkId"], row["DeviceNumber"]), int(_number(row, "DeviceType", -1))
-        tables = [_KNOWN[kind]] if kind in _KNOWN else [
+        key, kind = (row["NetworkId"], row["DeviceNumber"]), row["DeviceType"]
+        if not isinstance(kind, str) or kind.isdigit():            # a file without type numbers names the table
+            kind = int(_number(row, "DeviceType", -1))
+        tables = [_KNOWN[kind]] if kind in _KNOWN else [kind] if kind in _SUPPORTED else [
             table for table in _SUPPORTED if table not in _KNOWN.values() and key in self.devices[table]]
         if kind not in _KNOWN and not tables:         # e.g. distributed loads share the load table
             tables = [table for table in ("CYMLOAD",) if key in self.devices[table]]
-        if len(tables) != 1 or key not in self.devices[tables[0]]:
+        if len(tables) != 1 or key not in self.devices.get(tables[0], ()):
             raise ConversionError(f"Device {row['DeviceNumber']!r} on section {row['SectionId']!r} (CYME device type "
                                   f"{kind}) is not supported")
         return tables[0], self.devices[tables[0]][key]
@@ -234,7 +244,7 @@ class _Converter:
                     first = self.primary_first[key]
                 level = _number(unit, "SecondaryVoltageKVLL" if first else "PrimaryVoltageKVLL")
             there = end if i == len(series) - 1 else build.bus(f"{name}:{i + 1}", level, phases)
-            feeding = dict(device).get("NormalFeedingNodeId")
+            feeding = _text(device, "NormalFeedingNodeId")
             if table == "CYMREGULATOR" and (feeding == row["ToNodeId"] or feeding != row["FromNodeId"] and not away):
                 self._series(table, device, there, here, phases)      # its regulated side is the From node
             else:
@@ -277,7 +287,7 @@ class _Converter:
         if table == "CYMOVERHEADBYPHASE":
             key = (table, phases, *(device[column] for column in (
                 "PhaseConductorIdA", "PhaseConductorIdB", "PhaseConductorIdC", "NeutralConductorId",
-                "NeutralConductorId2", "ConductorSpacingId", "ConductorPosition", "EarthResistivity")))
+                "ConductorSpacingId", "ConductorPosition", "EarthResistivity")))
         else:
             identifier = device["CableId" if table == "CYMUNDERGROUNDLINE" else "LineId"]
             parallel = int(_number(device, "NumberOfCableInParallel", 1)) if table == "CYMUNDERGROUNDLINE" else 1
@@ -300,10 +310,10 @@ class _Converter:
         if _number(spacing, "NbConductorsPerPhase", 1) > 1:
             raise ConversionError(f"{label}: bundled conductors are not supported")
         position = int(_number(device, "ConductorPosition", -1))
-        if not 0 <= position < len(_POSITIONS) or not set(phases) <= set(_POSITIONS[position]):
+        if not 0 <= position < len(POSITIONS) or not set(phases) <= set(POSITIONS[position]):
             raise ConversionError(f"{label}: conductor position {position} does not suit phases "
                                   f"{''.join('ABC'[p - 1] for p in phases)}")
-        order = _POSITIONS[position]
+        order = POSITIONS[position]
 
         def conductor(identifier, place):
             data = self.study.equipment("CYMEQCONDUCTOR", identifier, label)
@@ -321,7 +331,7 @@ class _Converter:
             wire, rating = conductor(identifier, f"Conductor{'ABC'[order.index(phase)]}")
             wires.append(wire)
             ratings.append(rating)
-        if device["NeutralConductorId2"] not in (None, "", "NONE"):
+        if _text(device, "NeutralConductorId2") not in (None, "", "NONE"):
             raise ConversionError(f"{label}: a second neutral conductor is not supported")
         if device["NeutralConductorId"] not in (None, "", "NONE"):
             wires.append(conductor(device["NeutralConductorId"], "NeutralConductor")[0])
@@ -391,7 +401,7 @@ class _Converter:
         rated = [_number(unit, f"{side}VoltageKVLL") * (_number(device, f"{side}TapSettingPercent", 100) or 100) / 100
                  for side in ("Primary", "Secondary")]
         losses = _number(unit, "NoLoadLossesKW")
-        magnetising = _number(unit, "MagnetizingCurrent")
+        magnetising = _optional(unit, "MagnetizingCurrent")
         if len(phases) < 3:
             if connections != ("yn", "yn"):
                 raise ConversionError(f"Transformer {name}: a {'/'.join(connections)} bank needs three phases")
@@ -431,6 +441,9 @@ class _Converter:
         trafo = self.build.coils(name, a, b, pairs, pairs, 1.0, nominal, nominal, 0, 0, tap_side="lv",
                                  tap_step_percent=step, tap_pos=position, tap_min=-round(buck / step),
                                  tap_max=round(boost / step))
+        if _optional(device, "SettingOption") == FIXED_TAP:
+            self.notes["Regulators on a fixed tap keep it"].append(name)
+            return
         settings = next((row for row in self.study.rows("CYMLDCSETTINGS")
                          if (row["NetworkId"], row["DeviceNumber"]) == (device["NetworkId"], name)
                          and int(_number(row, "Forward")) == 1), None)
@@ -438,7 +451,7 @@ class _Converter:
             self.notes["Regulators without control settings keep their saved taps"].append(name)
             return
         letters = ["ABC"[phase - 1] for phase in phases]
-        if any(_number(settings, f"{part}{letter}") for part in ("Rset", "Xset") for letter in letters):
+        if any(_optional(settings, f"{part}{letter}") for part in ("Rset", "Xset") for letter in letters):
             self.notes["Regulators with line-drop compensation, which 3PHUPFFM cannot model, keep their saved "
                        "taps"].append(name)
             return
@@ -460,9 +473,16 @@ class _Converter:
         """Customer loads of one load model and year; adding up alternatives would multiply the load."""
         rows = self.study.rows("CYMCUSTOMERLOAD")
         for column, option, wanted in self.load_choice:
-            found = sorted({row[column] for row in rows if column in row.keys()}, key=str)
+            found = {row[column] for row in rows if _has(row, column)}
+            if column == "LoadYear" and wanted is None and len(found) > 1:
+                # Each customer may have a year of its own; only several years for one are alternatives.
+                years = defaultdict(set)
+                for row in rows:
+                    years[row["NetworkId"], row["DeviceNumber"], _text(row, "CustomerNumber")].add(row[column])
+                found = max(years.values(), key=len)
+            found = sorted(found, key=str)
             if wanted is not None:
-                rows = [row for row in rows if column in row.keys() and str(row[column]) == str(wanted)]
+                rows = [row for row in rows if _has(row, column) and str(row[column]) == str(wanted)]
             if len(found) > 1 and wanted is None or wanted is not None and not rows:
                 raise ConversionError(f"The study holds loads for {column} {listing(found) or 'none'}; choose one with "
                                       f"{option} / --{option.replace('_', '-')}")
@@ -479,6 +499,7 @@ class _Converter:
                 self.customers[row["NetworkId"], row["DeviceNumber"]].append(row)
             self.classes = {(row["ConsumerClassId"], row["LoadModelId"]): row
                             for row in self.study.rows("CYMCONSUMERCLASSLOADMODEL")}
+            self.basic = {row["ConsumerClassId"]: row for row in self.study.rows("CYMCONSUMERCLASS")}
         for row in self.customers[network, name]:
             code = int(_number(row, "Phase"))
             if connection >= 2:
@@ -489,6 +510,12 @@ class _Converter:
                 raise ConversionError(f"Load {name}: phase code {code} is not valid")
             power = self._power(row, name, bus, connection >= 2, len(ends)) * share / len(ends)
             if power == 0:
+                continue
+            supplied = [end for end in ends if set(end) - {0} <= set(phases)]
+            if len(supplied) < len(ends):
+                self.unsupplied[name] += power.real * (len(ends) - len(supplied))
+                ends = supplied
+            if not ends:
                 continue
             self.build.load(name, bus, *zip(*ends), power.real / 1000, power.imag / 1000,
                             voltage_dependent=self._voltage_dependent(row, name),
@@ -514,7 +541,8 @@ class _Converter:
 
     def _voltage_dependent(self, row, name):
         """Whether the load model has a constant-impedance, constant-current or exponential part."""
-        model = self.classes.get((row["ConsumerClassId"], row["LoadModelId"]))
+        model = self.classes.get((row["ConsumerClassId"], row["LoadModelId"]),
+                                 self.basic.get(row["ConsumerClassId"]))
         if model is None:
             self.notes["Loads without a load model are constant power"].append(name)
             return False
@@ -533,7 +561,7 @@ class _Converter:
             reactive, losses = _number(device, f"KVAR{letter}"), _number(device, f"Losses{letter}")
             if phase in closed:
                 reactive += _number(device, f"SwitchedKVAR{letter}")
-                losses += _number(device, f"SwitchedLosses{letter}")
+                losses += _optional(device, f"SwitchedLosses{letter}")
             if reactive:
                 value[phase] = complex(losses, reactive)
         if not value:
@@ -553,11 +581,16 @@ class _Converter:
 
     def _source(self):
         """The one voltage source: its node and nominal voltage, phasors and impedances."""
-        found = [(row, False) for row in self.study.rows("CYMSOURCE")]
-        nodes = {row["NodeId"] for row, _ in found}
         used = {row[end] for row in self.study.rows("CYMSECTION") for end in ("FromNodeId", "ToNodeId")}
-        found += [(row, True) for row in self.study.rows("CYMEQUIVALENTSOURCE")
-                  if row["NodeId"] not in nodes and row["NodeId"] in used]
+        models = defaultdict(list)
+        for row in self.study.rows("CYMEQUIVALENTSOURCE"):
+            if row["NodeId"] in used:
+                models[row["NodeId"]].append(row)
+        # Older versions keep the voltages only in the equivalent source of the same node.
+        found = [(row, False) for row in self.study.rows("CYMSOURCE")
+                 if _has(row, "OperatingVoltageA") or row["NodeId"] not in models]
+        nodes = {row["NodeId"] for row, _ in found}
+        found += [(self._source_model(node, rows), True) for node, rows in models.items() if node not in nodes]
         if len(found) != 1:
             names = listing([row["NodeId"] for row, _ in found]) or "none"
             raise ConversionError(f"Expected one source but found {len(found)} (at nodes: {names}). "
@@ -577,8 +610,13 @@ class _Converter:
             raise ConversionError(f"{label}: nominal or operating voltage is missing")
         if int(_number(data, "ImpedanceUnit")) != 0:
             raise ConversionError(f"{label}: only source impedances in ohm are supported")
-        level = "Second" if _number(row, "UseSecondLevelImpedance") else "First"
-        z1, z2, z0 = (complex(_number(data, f"{level}LevelR{i}"), _number(data, f"{level}LevelX{i}")) for i in "120")
+        level = "Second" if _optional(row, "UseSecondLevelImpedance") else "First"
+        if _has(data, f"{level}LevelR1"):
+            z1, z2, z0 = (complex(_number(data, f"{level}LevelR{i}"), _number(data, f"{level}LevelX{i}")) for i in "120")
+        else:
+            z1, z2, z0 = (complex(_number(data, f"{name}SequenceResistance"), _number(data, f"{name}SequenceReactance"))
+                          if name != "Negative" or _has(data, "NegativeSequenceResistance") else 0
+                          for name in ("Positive", "Negative", "Zero"))
         if not self.source_impedance and any((z1, z2, z0)):
             self.notes["The source holds its operating voltage and its impedance is left out (keep it with "
                        "source_impedance / --source-impedance)"].append(row["NodeId"])
@@ -586,6 +624,19 @@ class _Converter:
         return row["NodeId"], {"kv": kv, "v": np.array(size) * np.exp(1j * np.radians(angle)),
                                "z1": z1, "z2": z2 or z1, "z0": z0}
 
+    def _source_model(self, node, rows):
+        """The equivalent source of one load model; most studies state the same for all of them."""
+        wanted = self.load_choice[0][2]
+        chosen = [row for row in rows if wanted is None or not _has(row, "LoadModelId")
+                  or str(row["LoadModelId"]) == str(wanted)] or rows
+        if len({tuple(sorted((k, str(v)) for k, v in dict(row).items() if k.lower() != "loadmodelid")) for row in chosen}) > 1:
+            raise ConversionError(f"Source at node {node}: its voltage depends on the load model; choose one with "
+                                  "load_model / --load-model")
+        return chosen[0]
+
     def _report(self):
+        if self.unsupplied:
+            warn(f"{sum(self.unsupplied.values()):.6g} kW of load is left out, being on phases that their section does "
+                 f"not have: {listing(self.unsupplied)}.")
         for note, names in self.notes.items():
             warn(f"{note}: {listing(dict.fromkeys(names))}.")

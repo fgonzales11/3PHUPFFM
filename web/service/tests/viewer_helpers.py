@@ -9,7 +9,7 @@ from service.scenario import run
 from service.topology import build_topology
 from threephupffm.model import ThreePhaseUPFFM
 
-# The listed networks and some generated ones. `npm run data` runs all 1,031.
+# The listed networks and some generated ones. `npm run data` runs all 1,034.
 _GENERATED = [name for name, entry in FEEDERS.items() if entry.category == "Generated"]
 NAMES = [name for name in FEEDERS if name not in _GENERATED] + _GENERATED[::85]
 MODEL = ThreePhaseUPFFM.load(CHECKPOINT)[0]

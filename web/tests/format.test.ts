@@ -103,6 +103,12 @@ describe("notices", () => {
     expect(notices(state({ topology: topology({ geographic: false }) }))).toEqual([
       "Synthetic feeder without a real location. The streets and buildings are invented, for context only."]);
   });
+  test("an IEEE test feeder", () => {
+    const ieee = (pv: number) => notices(state({ feeder: "ieee9500", topology: topology({ geographic: false, totals: { ...topology().totals, pv } }) }));
+    const place = "Published IEEE test feeder without a real location. The streets and buildings are invented, for context only.";
+    expect(ieee(0)).toEqual([place]);
+    expect(ieee(186)).toEqual([place, "Every generator is listed as PV and follows the solar slider."]);
+  });
   test("nothing to add to a normal result", () => {
     expect(power(result())).toEqual([]);
     expect(controls(result())).toEqual([]);

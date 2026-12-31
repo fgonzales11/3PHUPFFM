@@ -1,6 +1,6 @@
 # Feeder viewer
 
-A web page that lists 1,031 distribution networks, shows each on a map and runs
+A web page that lists 1,034 distribution networks, shows each on a map and runs
 3PHUPFFM on it for any load and solar setting. It runs on Cloudflare: a Worker
 serves the page, and one container runs the Python package from this repository.
 
@@ -14,7 +14,8 @@ serves the page, and one container runs the Python package from this repository.
 
 The networks come in three categories:
 
-- **Example**: ten generated networks, one for each of ten voltage systems.
+- **Example**: ten generated networks, one for each of ten voltage systems, and
+  the IEEE 13-, 123- and 9,500-node test feeders (`networks/ieee/`).
 - **SMART-DS**: eleven feeders from a synthetic dataset placed on real streets.
   They are not a utility's network.
 - **Generated**: the other 1,010 networks of `networks/synthetic_v06/`. Like the

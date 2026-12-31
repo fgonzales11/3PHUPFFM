@@ -1,5 +1,7 @@
 """Networks are solved here as 3PHUPFFM does it: with its loader and its exact solver."""
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -39,3 +41,14 @@ def solve(net, exponent=0, control=False):
 @pytest.fixture
 def phasors():
     return solve
+
+
+@pytest.fixture
+def sibling():
+    """Find a file of another checkout beside this one, also from a worktree, or skip the test."""
+    def find(path):
+        for folder in Path(__file__).resolve().parents:
+            if (folder / path).is_file():
+                return folder / path
+        pytest.skip(f"{path} not found beside this checkout")
+    return find

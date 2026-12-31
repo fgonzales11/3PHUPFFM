@@ -15,7 +15,7 @@ models:
 # 3PHUPFFM feeder viewer
 
 A demo of [3PHUPFFM](https://huggingface.co/thtank/3PHUPFFM), a foundation model for three-phase
-unbalanced power flow. Choose one of 1,031 distribution networks or import your own, set load and
+unbalanced power flow. Choose one of 1,034 distribution networks or import your own, set load and
 solar, and compare what the model predicts with the exact solver.
 
 | Page | What it shows |
@@ -26,8 +26,9 @@ solar, and compare what the model predicts with the exact solver.
 | 4 Controls | Where the model predicts regulators and capacitor banks settle |
 | 5 Results | Predicted and calculated values side by side for every bus, line, transformer, regulator, capacitor bank, load and PV unit |
 
-The networks are synthetic: 11 SMART-DS feeders, placed on real streets but not a utility's network, and
-1,020 generated ones for voltage systems around the world, which have no location.
+No network is a utility's. There are 11 synthetic SMART-DS feeders, placed on real streets, 1,020 generated
+ones for voltage systems around the world, and the IEEE 13-, 123- and 9,500-node test feeders. The last two
+groups have no location.
 
 ## Import a network
 

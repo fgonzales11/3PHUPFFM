@@ -143,8 +143,8 @@ def test_a_neutral_without_a_ground_path_is_grounded_with_a_warning():
 
 
 def test_unknown_files_and_options_are_refused(tmp_path):
-    with pytest.raises(ConversionError, match="SQLite"):
-        convert(tmp_path / "model.mdb")
+    with pytest.raises(ConversionError, match="2000-2003"):
+        convert(tmp_path / "model.accdb")
     with pytest.raises(ConversionError, match=r"cannot recognise.*cyme \(\.db"):
         convert(tmp_path / "model.xyz")
     with pytest.raises(ConversionError, match="not found"):
