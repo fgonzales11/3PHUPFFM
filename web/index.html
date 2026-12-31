@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Three-phase power flow on distribution feeders, predicted live by the 3PHUPFFM model" />
+    <meta name="theme-color" content="#1b2b33" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>3PHUPFFM | Feeder Viewer</title>
+    <script type="module" src="/src/app/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <h1>3PHUPFFM <span>Feeder Viewer</span></h1>
+      <div class="dataset">
+        <label for="feeder">Dataset</label>
+        <input id="feeder" type="text" role="combobox" aria-expanded="false" aria-controls="feeder-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" />
+        <div id="feeder-list" role="listbox" aria-label="Networks" hidden></div>
+      </div>
+      <label id="scenario-label">Scenario <select id="scenario"></select></label>
+    </header>
+    <nav aria-label="Pages">
+      <ol id="steps">
+        <li><button type="button" data-step="list"><b>1</b><span>Network Model List<small>Find and open a network</small></span></button></li>
+        <li><button type="button" data-step="model"><b>2</b><span>Network Model Viewer<small>Topology, equipment and loads</small></span></button></li>
+        <li><button type="button" data-step="flow"><b>3</b><span>Power Flow<small>Predicted voltages and accuracy</small></span></button></li>
+        <li><button type="button" data-step="controls"><b>4</b><span>Controls<small>Regulators and capacitor banks</small></span></button></li>
+        <li><button type="button" data-step="results"><b>5</b><span>Results<small>Predicted and calculated values</small></span></button></li>
+      </ol>
+    </nav>
+    <main>
+      <section id="list" aria-label="Network Model List">
+        <details class="import">
+          <summary>Import network</summary>
+          <p>
+            OpenDSS (.dss), MATPOWER (.m, .mat), PSS/E (.raw), PowerFactory (.dgs) or a 3PHUPFFM pickle (.pkl), up to 50 MB.
+            If the model has several files, choose all of them, or a .zip of the folder.
+          </p>
+          <p>
+            Your files are sent to this site's server and read there. The server keeps the network in memory only, until other
+            imports replace it or it restarts. The network leaves this list when you reload the page.
+          </p>
+          <button type="button">Choose files</button>
+          <input type="file" multiple hidden accept=".dss,.m,.mat,.raw,.dgs,.pkl,.pickle,.zip,.csv,.txt" aria-label="Files of the network" />
+          <p role="status"></p>
+        </details>
+        <form class="filters">
+          <label>Search <input type="search" name="text" placeholder="Name, region or voltage" /></label>
+          <label>Category <select name="category"></select></label>
+          <label>Sub-set <select name="subset"></select></label>
+          <fieldset>
+            <legend>Buses</legend>
+            <input type="number" name="min" min="0" placeholder="Min" aria-label="Smallest number of buses" />
+            <span>to</span>
+            <input type="number" name="max" min="0" placeholder="Max" aria-label="Largest number of buses" />
+          </fieldset>
+          <label>PV <select name="pv"><option value="">Any</option><option value="with">With PV</option><option value="without">Without PV</option></select></label>
+          <button type="reset">Clear filters</button>
+        </form>
+        <p role="status"></p>
+        <div class="table" tabindex="0" role="region" aria-label="Table of networks"></div>
+      </section>
+      <dl id="tiles"></dl>
+      <div id="balance">
+        <div id="balance-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p id="summary"></p>
+      </div>
+      <div id="controls">
+        <label class="slider">
+          <span>Load <output id="load-value"></output></span>
+          <span class="track"><input id="load" type="range" /><i id="limit"></i></span>
+        </label>
+        <label class="slider">
+          <span>Solar <output id="solar-value"></output></span>
+          <span class="track"><input id="solar" type="range" /></span>
+        </label>
+        <fieldset id="phase">
+          <legend>Voltage shown</legend>
+          <label><input type="radio" name="phase" value="worst" checked />Worst phase</label>
+          <label><input type="radio" name="phase" value="1" />A</label>
+          <label><input type="radio" name="phase" value="2" />B</label>
+          <label><input type="radio" name="phase" value="3" />C</label>
+        </fieldset>
+      </div>
+      <div id="notices" role="status"></div>
+      <details id="import-notes" hidden><summary></summary><ul></ul></details>
+      <section id="map-area" aria-label="Map of the feeder">
+        <div id="map"></div>
+        <div id="legend"></div>
+      </section>
+      <section id="results" aria-label="Results">
+        <div role="tablist" aria-label="Elements"></div>
+        <div class="filters">
+          <label>Search <input type="search" placeholder="Name" /></label>
+          <fieldset>
+            <legend>Controls</legend>
+            <label><input type="radio" name="settled" value="saved" checked />As saved</label>
+            <label><input type="radio" name="settled" value="settled" />After they act</label>
+          </fieldset>
+        </div>
+        <p class="note"></p>
+        <p role="status"></p>
+        <div class="table" id="result-panel" role="tabpanel" tabindex="0"></div>
+      </section>
+    </main>
+  </body>
+</html>

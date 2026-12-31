@@ -18,6 +18,10 @@ notebooks use v0.3. The 1,020 synthetic feeders used to train and
 test it are in
 [networks/synthetic_v05](networks/synthetic_v05).
 
+The [feeder viewer](web/README.md) is a web page that shows bundled feeders on
+a map and runs the model for any load and solar setting. It runs locally with
+Docker, or on Cloudflare.
+
 ## Use the model from Hugging Face
 
 Install the package from this repository together with `huggingface_hub`, then

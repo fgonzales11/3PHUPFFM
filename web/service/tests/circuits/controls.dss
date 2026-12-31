@@ -1,0 +1,26 @@
+Clear
+New Circuit.t bus1=src basekv=12.47 pu=1.02 angle=10 R1=.1 X1=.5 R0=.2 X0=.9
+New Linecode.a nphases=3 units=km rmatrix=[.3|.1 .32|.1 .12 .3] xmatrix=[1|.4 1.1|.4 .45 1] cmatrix=[10|-2 10|-2 -2 10]
+New Line.first bus1=src bus2=b linecode=a length=3 units=km
+
+New Transformer.r phases=3 windings=2 buses=(b e) kvs=(12.47 12.47) kvas=(5000 5000) %rs=(.01 .01) xhl=.1
+New RegControl.gang transformer=r winding=2 vreg=122 band=3 ptratio=60
+New Line.m bus1=e bus2=f linecode=a length=6 units=km
+New Transformer.r1 phases=1 windings=2 buses=(f.1 g.1) kvs=(7.2 7.2) kvas=(1000 1000) %rs=(.01 .01) xhl=.1
+New Transformer.r2 like=r1 buses=(f.2 g.2)
+New Transformer.r3 like=r1 buses=(f.3 g.3)
+New RegControl.first transformer=r1 winding=2 vreg=121 band=2 ptratio=60
+New RegControl.compensated transformer=r2 winding=2 vreg=121 band=2 ptratio=60 r=2 x=3 ctprim=300
+New Capacitor.volts bus1=f kv=12.47 kvar=600
+New CapControl.volts capacitor=volts element=line.m terminal=2 type=voltage ptratio=60 on=117 off=125 ptphase=avg
+New Capacitor.smart bus1=e kv=12.47 kvar=300
+New CapControl.smart capacitor=smart element=line.m terminal=1 type=voltage ptratio=60 vmin=115 vmax=126
+New Capacitor.vars bus1=g kv=12.47 kvar=300
+New CapControl.vars capacitor=vars element=line.m terminal=1 type=kvar ptratio=60 ctratio=60 on=900 off=-900
+New Load.a phases=1 bus1=g.1 kv=7.2 kw=600 kvar=200
+New Load.b phases=1 bus1=g.2 kv=7.2 kw=500 kvar=200
+New Load.c phases=1 bus1=g.3 kv=7.2 kw=700 kvar=300
+Set VoltageBases=[12.47 4.16 .48 .24 .208]
+CalcVoltageBases
+BatchEdit Load..* vminpu=.5 vmaxpu=2
+Solve

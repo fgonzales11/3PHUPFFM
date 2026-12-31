@@ -137,9 +137,15 @@ and frequency instead (558 combinations). A feeder is determined by its name, wh
 sets its split. `index.csv` lists the system, size and voltage range of every feeder; join
 it with the corpus manifest on `network` to report results by voltage or frequency.
 
-The set used for v0.4.0rc2 is included in [networks/synthetic_v05](../networks/synthetic_v05)
-(1,020 feeders, 135 MB). Its first training round used an earlier version of these feeders
-without regulated distribution transformers.
+Two sets are included, 1,020 feeders each and with the same names:
+
+* [networks/synthetic_v06](../networks/synthetic_v06) is what the generator writes now. Every
+  customer has a service line of its own from the transformer. The feeder viewer shows this set.
+* [networks/synthetic_v05](../networks/synthetic_v05) is the set used to train and test
+  v0.4.0rc2. Behind most transformers its customers are chained: 52% of the loads are fed through
+  the bus of another customer, and some loads of several hundred kVA are on a single phase. The
+  results below are for this set. Its first training round used an earlier version of these
+  feeders without regulated distribution transformers.
 
 * **Staging, after GridSFM's data pipeline.** A raw grid, then the smallest step on a fixed
   relaxation ladder (less load, shorter lines) with which a strict cold solve succeeds, then
@@ -153,7 +159,11 @@ without regulated distribution transformers.
 * **Structure.** Split-phase services: small single-phase transformers on one- or two-phase
   laterals. Four-wire primaries with other services: a mix of single- and three-phase units.
   Three-wire primaries: three-phase stations (Dyn11 at 50 Hz, Dyn1 at 60 Hz) with long
-  low-voltage networks, partly with an explicit neutral conductor (TN-C-S or TT).
+  low-voltage lines, partly with an explicit neutral conductor (TN-C-S or TT).
+* **Customers.** Each has a bus of its own at the end of its own service line from the
+  transformer, with its load and any PV. No customer is fed through another. Some transformers
+  serve a single aggregated load. On a three-phase service, loads above 20 kVA use all three
+  phases.
 * **Regulated distribution transformers.** Half of the feeders with three-phase stations have
   some with an on-load tap changer on the low-voltage side (±4 × 2.5%, at most 12 per feeder).
 * **Substation.** Half of the feeders have an HV/MV transformer with an on-load tap changer.

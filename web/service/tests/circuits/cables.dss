@@ -1,0 +1,21 @@
+Clear
+New Circuit.cables basekv=12.47 bus1=s pu=1.0 mvasc3=200 mvasc1=180
+New CNData.cn NormAmps=260 DIAM=0.567 GMRac=0.20520 Rac=0.41 Runits=mi Radunits=in gmrunits=in k=13 DiaStrand=0.064 GmrStrand=0.02496 Rstrand=14.8722 InsLayer=0.220 DiaIns=1.06 DiaCable=1.16
+New CNData.dflt DIAM=0.567 GMRac=0.20520 Rac=0.41 Runits=mi Radunits=in gmrunits=in k=13 DiaStrand=0.064 Rstrand=14.8722 InsLayer=0.220 DiaIns=1.06 DiaCable=1.16 EpsR=2.6
+New TSData.ts NormAmps=165 DIAM=0.368 GMRac=0.13320 Rac=0.97 Runits=mi Radunits=in gmrunits=in DiaShield=0.88 TapeLayer=0.005 TapeLap=20 InsLayer=0.220 DiaIns=0.82 DiaCable=1.06
+New WireData.cu NormAmps=100 DIAM=0.368 GMRac=0.13356 Rac=0.607 Runits=mi Radunits=in gmrunits=in
+New LineGeometry.three nconds=3 nphases=3 units=ft cond=1 cncable=cn x=-0.5 h=-4 cond=2 cncable=cn x=0 h=-4 cond=3 cncable=cn x=0.5 h=-4
+New LineGeometry.tape nconds=2 nphases=1 units=ft cond=1 tscable=ts x=0 h=-4 cond=2 wire=cu x=0.25 h=-4 reduce=y
+New LineSpacing.sp nconds=4 nphases=3 units=ft x=[-0.5 0 0.5 1] h=[-4 -4 -4 -4]
+New LineSpacing.sp3 nconds=3 nphases=3 units=ft x=[-0.5 0 0.5] h=[-4 -4 -4]
+New Line.a bus1=s bus2=a geometry=three length=5000 units=ft
+New Line.b bus1=a.2 bus2=b.2 phases=1 geometry=tape length=3000 units=ft
+New Line.c bus1=a bus2=c spacing=sp cncables=[dflt dflt dflt] wires=[cu] length=2 units=km
+New Line.d bus1=c bus2=d spacing=sp3 tscables=[ts ts ts] length=2 units=km
+New Load.a bus1=a kv=12.47 kw=2000 kvar=700
+New Load.b bus1=b.2 phases=1 kv=7.2 kw=600 kvar=300
+New Load.c bus1=c.1 phases=1 kv=7.2 kw=800 kvar=300
+New Load.d bus1=d kv=12.47 kw=1500 kvar=700
+Set voltagebases=[12.47]
+Calcvoltagebases
+Solve

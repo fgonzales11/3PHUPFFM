@@ -126,6 +126,51 @@ def test_conductors_are_sized_for_their_current(generated):
             assert np.abs(np.linalg.solve(z, (ends[0] - ends[1]) * kv / np.sqrt(3))).max() < 1.5 * line.max_i_ka.iloc[0]
 
 
+def services(net):
+    """Per distribution transformer: its primary bus, its secondary bus and the lines that leave the latter."""
+    kv, line = net["bus"].vn_kv.groupby(level=0).first(), net["line"].groupby(level=0).first()
+    units = net["trafo1ph"][net["trafo1ph"].name.str.startswith("transformer_")]
+    for _, rows in units.groupby(level=0):
+        high, low = sorted(rows.index.get_level_values("bus").unique(), key=lambda b: -kv[b])
+        yield high, low, line[line.from_bus == low]
+
+
+@pytest.mark.parametrize("spec", SPECS)
+def test_every_customer_has_its_own_service_line_from_the_transformer(spec):
+    net = synthesize(spec)
+    load = net["asymmetric_load"].groupby(level=0).bus.first()
+    line = net["line"].groupby(level=0).first()
+    ends = [bus for _, _, lines in services(net) for bus in lines.to_bus]
+
+    assert load.is_unique and sorted(load) == sorted(ends)              # one load per bus, one line from the transformer
+    assert not set(line.from_bus) & set(load)                           # nothing is fed through a customer
+    assert set(net["asymmetric_sgen"].bus) <= set(load)                 # PV sits on its customer's bus
+    counts = [len(lines) for _, _, lines in services(net)]
+    assert min(counts) == 1 and max(counts) > 1                         # aggregated spot loads and separate customers
+
+
+@pytest.mark.parametrize("spec", SPECS)
+def test_large_loads_use_every_phase_of_a_three_phase_service(spec):
+    net = synthesize(spec)
+    phases = net["bus"].reset_index().query("phase > 0").groupby("index").phase.nunique()
+    for _, load in net["asymmetric_load"].groupby(level=0):
+        if phases[load.bus.iloc[0]] == 3 and load.sn_mva.sum() > synthetic.SINGLE_PHASE_MAX:
+            assert load.from_phase.nunique() == 3
+
+
+@pytest.mark.parametrize("spec", SPECS)
+def test_customers_are_placed_around_their_transformer(spec):
+    net = synthesize(spec)
+    xy = net["bus_geo"].groupby(level=0).first()[["x", "y"]]
+    for high, low, lines in services(net):
+        assert np.allclose(xy.loc[high], xy.loc[low])
+        offset = xy.loc[lines.to_bus].to_numpy() - xy.loc[low].to_numpy()
+        distance = np.hypot(*offset.T)
+        assert (distance > 0).all() and (distance <= lines.length_km.to_numpy() * 1.0001).all()
+        angle = np.sort(np.arctan2(offset[:, 1], offset[:, 0]))
+        assert len(angle) == 1 or np.diff(angle).min() > 1e-3           # no two on one ray: a star, not a chain
+
+
 def test_regulated_transformers_hold_their_busbar_and_leave_the_rest_unchanged(tmp_path, monkeypatch):
     spec = next(s for s in plan(4) if synthesize(s)["synthetic"]["regulated_transformers"] > 2)
     record = generate(spec, tmp_path)

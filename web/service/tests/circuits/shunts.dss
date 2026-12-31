@@ -1,0 +1,21 @@
+Clear
+New Circuit.t bus1=src basekv=12.47 pu=1.02 angle=10 R1=.1 X1=.5 R0=.2 X0=.9
+New Linecode.a nphases=3 units=km rmatrix=[.3|.1 .32|.1 .12 .3] xmatrix=[1|.4 1.1|.4 .45 1] cmatrix=[10|-2 10|-2 -2 10]
+New Line.first bus1=src bus2=b linecode=a length=3 units=km
+
+New Load.a phases=1 bus1=b.1 kv=7.2 kw=900 kvar=300
+New Load.d phases=1 bus1=b.2.3 kv=12.47 kw=500 kvar=100 conn=delta
+New Capacitor.w bus1=b kv=12.47 kvar=300
+New Capacitor.d bus1=b kv=12.47 kvar=450 conn=delta
+New Capacitor.ll phases=1 bus1=b.1.0 bus2=b.2.0 kv=12.47 kvar=200
+New Capacitor.float bus1=b.1.2.3 bus2=b.4.4.4 kv=12.47 kvar=300
+New Capacitor.off bus1=b kv=12.47 kvar=900 states=[0]
+New Reactor.sh phases=3 bus1=b kv=12.47 kvar=200
+New Reactor.shd phases=3 bus1=b kv=12.47 kvar=100 conn=delta
+New Reactor.ser phases=3 bus1=b bus2=c r=.2 x=1
+New Capacitor.serc phases=3 bus1=c bus2=d cuf=2000 kv=12.47
+New Load.e phases=3 bus1=d kv=12.47 kw=1500 kvar=600
+Set VoltageBases=[12.47 4.16 .48 .24 .208]
+CalcVoltageBases
+BatchEdit Load..* vminpu=.5 vmaxpu=2
+Solve

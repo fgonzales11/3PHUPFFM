@@ -1,0 +1,19 @@
+Clear
+New Circuit.t bus1=src basekv=12.47 pu=1.02 angle=10 R1=.1 X1=.5 R0=.2 X0=.9
+New Linecode.a nphases=3 units=km rmatrix=[.3|.1 .32|.1 .12 .3] xmatrix=[1|.4 1.1|.4 .45 1] cmatrix=[10|-2 10|-2 -2 10]
+New Line.first bus1=src bus2=b linecode=a length=3 units=km
+
+New Transformer.dy phases=3 windings=2 buses=(b e) kvs=(12.47 .48) kvas=(500 500) conns=(delta wye) %rs=(1 1) xhl=5
+New Transformer.split phases=1 windings=3 buses=(b.2 s.1.0 s.0.2) kvs=(7.2 .12 .12) kvas=(25 25 25) xhl=2 xht=2 xlt=1
+New XYCurve.v npts=4 xarray=[.92 .98 1.02 1.08] yarray=[1 0 0 -1]
+New Load.a phases=1 bus1=e.1 kv=.277 kw=50 kvar=30
+New PVSystem.p phases=3 bus1=e kv=.48 kva=300 pmpp=250 irradiance=1 kvarmax=132
+New PVSystem.s1 phases=1 bus1=s.1 kv=.12 kva=10 pmpp=5 irradiance=1 kvarmax=4.4
+New PVSystem.s2 phases=1 bus1=s.2 kv=.12 kva=10 pmpp=2 irradiance=1 kvarmax=4.4
+New InvControl.three derlist=[pvsystem.p] mode=voltvar vvc_curve1=v voltage_curvex_ref=rated refreactivepower=varmax
+New InvControl.each derlist=[pvsystem.s1 pvsystem.s2] mode=voltvar vvc_curve1=v voltage_curvex_ref=rated
+~ refreactivepower=varmax
+Set VoltageBases=[12.47 4.16 .48 .24 .208]
+CalcVoltageBases
+BatchEdit Load..* vminpu=.5 vmaxpu=2
+Solve
