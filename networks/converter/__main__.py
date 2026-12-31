@@ -16,12 +16,14 @@ def _parser():
         description="Convert a network model to a pickle that 3PHUPFFM loads.",
         epilog="Input formats: " + "; ".join(f"{name} ({', '.join(suffixes)})"
                                              for name, (suffixes, _) in FORMATS.items()))
-    parser.add_argument("input", type=Path)
+    parser.add_argument("input", type=Path, help="file to read, or a folder with the files of one CIM model")
     parser.add_argument("output", type=Path, nargs="?", help="pickle to write (default: beside the input)")
     parser.add_argument("--format", choices=sorted(FORMATS), help="input format (default: from the file suffix)")
     parser.add_argument("--no-check", action="store_true", help="write the network even if its power flow fails")
     reader = parser.add_argument_group("options for some formats")
-    reader.add_argument("--frequency", type=float, metavar="HZ", help="matpower, cyme: nominal frequency (default: 60)")
+    reader.add_argument("--frequency", type=float, metavar="HZ",
+                        help="matpower, cyme, cim: nominal frequency (default: 60; for cim the frequency stated in "
+                             "the file, or else 60 for a feeder and 50 for CGMES)")
     reader.add_argument("--base-kv", type=float, metavar="KV",
                         help="matpower, psse: voltage of buses without a base voltage")
     reader.add_argument("--network", help="cyme: feeder to read when the study holds several")

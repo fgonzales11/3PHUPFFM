@@ -36,6 +36,7 @@ from .builder import PLAUSIBLE_PU, ConversionError, ConversionWarning, warn
 
 # name: (file suffixes, reader)
 FORMATS = {
+    "cim": ((".xml", ".rdf", ".zip"), "cim.from_cim"),
     "cyme": ((".db", ".sqlite", ".sqlite3"), "cyme.from_cyme"),
     "matpower": ((".m", ".mat"), "matpower.from_matpower"),
     "multiconductor": ((".pkl", ".pickle"), "from_multiconductor"),
@@ -55,6 +56,8 @@ def convert(path, format=None, **options):
     """
     path = Path(path)
     suffix = path.suffix.lower()
+    if format is None and path.is_dir():                              # the files of one CGMES model
+        format = "cim"
     if format is None:
         format = next((name for name, (suffixes, _) in FORMATS.items() if suffix in suffixes), None)
     if suffix in (".mdb", ".accdb"):
@@ -62,7 +65,7 @@ def convert(path, format=None, **options):
     if format not in FORMATS:
         raise ConversionError(f"{path}: cannot recognise this file type. Known are " + "; ".join(
             f"{name} ({', '.join(suffixes)})" for name, (suffixes, _) in FORMATS.items()))
-    if not path.is_file():
+    if not (path.is_file() or (format == "cim" and path.is_dir())):
         raise ConversionError(f"{path}: file not found")
     module, _, function = FORMATS[format][1].rpartition(".")
     reader = getattr(import_module(f".{module}", __name__), function) if module else globals()[function]

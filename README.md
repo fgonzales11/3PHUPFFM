@@ -106,6 +106,8 @@ The file suffix selects the format:
 | Source | Files | Phases |
 | --- | --- | --- |
 | OpenDSS script (the main file, usually `Master.dss`) | `.dss` | unbalanced |
+| CIM (IEC 61970/61968) feeder in one file, as OpenDSS and GridAPPS-D export it | `.xml`, `.rdf` | unbalanced |
+| CIM exchange model (CGMES) in several files | folder or `.zip` | balanced: loads are split equally |
 | CYME study saved as SQLite | `.db`, `.sqlite`, `.sqlite3` | unbalanced |
 | PowerFactory DGS export (text) | `.dgs` | unbalanced |
 | multiconductor or SMART-DS network | `.pkl`, `.pickle` | unbalanced |
@@ -127,6 +129,22 @@ represented stops the conversion. In particular:
 * Voltage-controlled generators are fixed at the power that a balanced power
   flow gives them. Transmission cases with many of them can fail the check.
   The model is trained on distribution feeders.
+
+### CIM
+
+A CIM feeder (CIM100) is read with every phase: line matrices or wire and cable
+data, split-phase services, regulators, delta loads, single-phase capacitors
+and inverters. A balanced CGMES model does not say how its loads are connected
+to earth, so behind an ungrounded winding they are connected between phases.
+
+* A CGMES model needs all of its files (EQ, SSH and TP, with SV if there is
+  one, and the boundary set if it refers to it) in one folder or `.zip`. Its
+  machines get the power of the solved state (SV), or else their set point.
+* Regulators hold their target voltage unless they use line-drop compensation
+  or a remote measurement; then they keep the tap stored in the file.
+* Volt-var curves of inverters are not in these files and are left out.
+* Converter stations, nonlinear shunts, phase shifters away from their neutral
+  position and tape-shielded cables stop the conversion.
 
 ### OpenDSS
 
