@@ -5,12 +5,13 @@ import type { Topology } from "../shared/types.ts";
 import { describeItem, type Item } from "./format.ts";
 import { bounds, itemsAt, KM, toFeatures, type Features } from "./layers.ts";
 import type { Store } from "./store.ts";
+import { surroundings } from "./surroundings.ts";
 
 setWorkerUrl(workerUrl);
 
 const STREETS = "https://tiles.openfreemap.org/styles/positron";
 const PLAIN: StyleSpecification = {
-  version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#f3f5f4" } }] };
+  version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#f2f3f0" } }] };
 
 export const COLOURS = {
   load: "#D55E00", pv: "#E69F00", transformer: "#56B4E9", regulator: "#CC79A7", bank: "#009E73", source: "#000000",
@@ -39,12 +40,14 @@ export function createMap(container: HTMLElement, store: Store) {
   let selected: Item[] | null = null;
   let shown: Topology | null = null;
   let fitted: Topology | null = null;
+  let grounded: Topology | null = null;
   let streets: Promise<StyleSpecification> | null = null;
   let styled: "plain" | "streets" = "plain";
   popup.on("close", () => (selected = null));
 
   map.on("style.load", () => {
     addLayers(map);
+    grounded = null;
     draw();
   });
   // One message for each failed tile would only repeat that the basemap is missing.
@@ -101,6 +104,10 @@ export function createMap(container: HTMLElement, store: Store) {
   function draw() {
     const { topology, result, step, phase } = store.state;
     if (!map.getSource("buses")) return;
+    if (topology && topology !== grounded) {
+      grounded = topology;
+      (map.getSource("surroundings") as GeoJSONSource).setData(surroundings(topology));
+    }
     const features: Features | null = topology && toFeatures(topology, result, step, phase);
     for (const name of ["lines", "buses", "devices"] as const)
       (map.getSource(name) as GeoJSONSource).setData(features?.[name] ?? { type: "FeatureCollection", features: [] });
@@ -108,7 +115,8 @@ export function createMap(container: HTMLElement, store: Store) {
     map.setLayoutProperty("controls", "visibility", step === "controls" ? "visible" : "none");
   }
 
-  /** The street map for real coordinates; without it the feeder is drawn on a plain ground. */
+  /** The street map for real coordinates. Other networks are drawn on a ground of the same
+   * colour, with `surroundings`. */
   async function setBasemap(topology: Topology) {
     const wanted = topology.geographic ? "streets" : "plain";
     if (wanted === styled) return;
@@ -150,7 +158,30 @@ export function createMap(container: HTMLElement, store: Store) {
   return map;
 }
 
+/** Width in pixels of a street or road, as on the street map. */
+const wide = (near: number, far: number): ExpressionSpecification =>
+  ["interpolate", ["exponential", 1.5], ["zoom"], 12, near, 20, far];
+
 function addLayers(map: MapLibreMap) {
+  map.addSource("surroundings", { type: "geojson", data: { type: "FeatureCollection", features: [] }, maxzoom: 18 });
+  const only = (...kinds: string[]): ExpressionSpecification => ["in", ["get", "kind"], ["literal", kinds]];
+  const fills = { wood: "#DFE4DD", field: "#EBECE7", water: "#C9D0D3", block: "#E3E4E0", park: "#D8DFD5", building: "#CDCFCA" };
+  const colour = kind(fills, "#E3E4E0");
+  map.addLayer({
+    id: "invented-ground", type: "fill", source: "surroundings", filter: only("wood", "field", "water", "block", "park"),
+    paint: { "fill-color": colour } });
+  const round = { "line-cap": "round", "line-join": "round" } as const;
+  map.addLayer({
+    id: "invented-road-edge", type: "line", source: "surroundings", filter: only("road"), layout: round,
+    paint: { "line-color": "#D5D5D5", "line-width": wide(3, 30) } });
+  map.addLayer({
+    id: "invented-street", type: "line", source: "surroundings", filter: only("street"), layout: round,
+    paint: { "line-color": "#FAFAF8", "line-width": wide(1, 20) } });
+  map.addLayer({
+    id: "invented-road", type: "line", source: "surroundings", filter: only("road"), layout: round,
+    paint: { "line-color": "#FFFFFF", "line-width": wide(2, 26) } });
+  map.addLayer({
+    id: "invented-building", type: "fill", source: "surroundings", filter: only("building"), minzoom: 14, paint: { "fill-color": colour } });
   for (const id of ["lines", "buses", "devices"])
     map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] }, maxzoom: 20, tolerance: 0.1 });
   map.addLayer({

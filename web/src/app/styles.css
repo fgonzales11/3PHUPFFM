@@ -199,7 +199,7 @@ input[type="radio"] { accent-color: var(--signal); margin: 0; }
 #import-notes ul { margin: 4px 0; padding-left: 20px; }
 summary { cursor: pointer; }
 
-#map-area { position: relative; flex: 1; min-height: 0; background: #f3f5f4; color-scheme: light; }
+#map-area { position: relative; flex: 1; min-height: 0; background: #f2f3f0; color-scheme: light; }
 #map { position: absolute; inset: 0; font: inherit; }
 .unscaled .maplibregl-ctrl-scale { display: none; }
 [data-status="loading"] :is(#map-area, #results)::before,

@@ -18,7 +18,7 @@ The networks come in three categories:
 - **SMART-DS**: eleven feeders from a synthetic dataset placed on real streets.
   They are not a utility's network.
 - **Generated**: the other 1,010 networks of `networks/synthetic_v06/`. Like the
-  examples they have no location, so they are drawn without a street map.
+  examples they have no location, so the streets behind them are invented.
 
 The model predicts voltages. The predicted currents and powers on the Results
 page are worked out from those voltages, so a small voltage error can become a
@@ -66,7 +66,10 @@ time, and then prints the local address.
 
 The map background comes from [OpenFreeMap](https://openfreemap.org), so
 visitors' browsers send requests to `tiles.openfreemap.org`. If it cannot be
-reached, the feeder is drawn on a plain background.
+reached, the feeder is drawn on a plain background. Generated networks have no
+real location: the page draws invented streets, blocks and buildings behind them
+(`src/app/surroundings.ts`) and says so. Imported networks without coordinates
+are drawn on the plain background.
 
 ## Tests
 

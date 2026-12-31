@@ -101,7 +101,7 @@ describe("notices", () => {
   test("where the data comes from", () => {
     expect(notices(state())).toEqual([SMARTDS]);
     expect(notices(state({ topology: topology({ geographic: false }) }))).toEqual([
-      "Synthetic feeder: positions are schematic, without a real location."]);
+      "Synthetic feeder without a real location. The streets and buildings are invented, for context only."]);
   });
   test("nothing to add to a normal result", () => {
     expect(power(result())).toEqual([]);

@@ -141,7 +141,7 @@ export function notices(state: State): string[] {
     if (isImport(state.feeder)) return [...list, ...importNotices(topology)];
     list.push(topology.geographic
       ? "SMART-DS is a synthetic dataset placed on real streets. It is not a utility's network."
-      : "Synthetic feeder: positions are schematic, without a real location.");
+      : "Synthetic feeder without a real location. The streets and buildings are invented, for context only.");
     return list;
   }
   if (live && (result.load !== state.load || result.solar !== state.solar))
