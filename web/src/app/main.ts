@@ -15,10 +15,10 @@ const store = createStore((input, init) => fetch(input, init));
 const { state } = store;
 
 const feeder = get<HTMLSelectElement>("feeder");
-for (const group of new Set(FEEDERS.map((entry) => entry.group))) {
+for (const group of new Set(FEEDERS.map((entry) => entry.category))) {
   const options = feeder.appendChild(document.createElement("optgroup"));
   options.label = group;
-  for (const entry of FEEDERS) if (entry.group === group) options.appendChild(new Option(entry.label, entry.name));
+  for (const entry of FEEDERS) if (entry.category === group) options.appendChild(new Option(entry.label, entry.name));
 }
 feeder.addEventListener("change", () => store.selectFeeder(feeder.value));
 

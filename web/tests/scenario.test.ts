@@ -11,6 +11,12 @@ describe("parseScenario", () => {
     expect(parse("0", "0.00")).toEqual({ feeder, load: 0, solar: 0 });
   });
 
+  test("knows the generated networks", () => {
+    const name = "syn_50hz_20000_230-400_europe_009";
+    expect(parseScenario(new URLSearchParams({ feeder: name, load: "1", solar: "1" }))).toMatchObject({ feeder: name });
+    expect(parseScenario(new URLSearchParams({ feeder: name.replace("009", "010"), load: "1", solar: "1" }))).toMatchObject({ status: 404 });
+  });
+
   test("accepts every slider step", () => {
     for (let i = 0; i <= 200; i++) expect(parse(String(i * 0.05))).toMatchObject({ load: i / 20 });
   });

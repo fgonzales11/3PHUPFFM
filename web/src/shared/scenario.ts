@@ -1,5 +1,13 @@
-import feeders from "../../feeders.json";
-import presets from "../../presets.json";
+import listed from "../../feeders.json" with { type: "json" };
+import generated from "../../generated.json" with { type: "json" };
+import presets from "../../presets.json" with { type: "json" };
+
+export interface Feeder {
+  name: string;
+  label: string;
+  category: string;
+  subset: string;
+}
 
 export interface Scenario {
   feeder: string;
@@ -10,13 +18,22 @@ export interface Scenario {
 
 export type PresetKey = keyof typeof presets;
 
-export const FEEDERS = feeders;
+/** The same list as FEEDERS in service/registry.py. */
+export const FEEDERS: Feeder[] = listed.map(({ name, label, category, subset }) => ({ name, label, category, subset }));
+{
+  const names = new Set(FEEDERS.map((feeder) => feeder.name));
+  for (const set of generated)
+    for (let number = 0; number < 10; number++) {
+      const name = `${set.name}_${String(number).padStart(3, "0")}`;
+      if (!names.has(name)) FEEDERS.push({ name, label: name, category: "Generated", subset: set.subset });
+    }
+}
 export const PRESETS: Record<PresetKey, { label: string; load: number; solar: number }> = presets;
 export const MAX_LOAD = 10;
 export const MAX_SOLAR = 2;
 export const STEP = 0.05;
 
-const names = new Set(feeders.map((feeder) => feeder.name));
+const names = new Set(FEEDERS.map((feeder) => feeder.name));
 
 /** A scenario from query parameters, or the reason it cannot be run. */
 export function parseScenario(params: URLSearchParams): Scenario | { status: 400 | 404; error: string } {
