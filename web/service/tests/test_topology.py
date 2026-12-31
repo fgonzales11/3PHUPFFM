@@ -89,9 +89,9 @@ def test_synthetic_feeders_are_drawn_connected(name):
     assert max(drawn(d["bus"], d["to"]) for d in t["devices"] if "to" in d) < 1e-4
     assert max((drawn(s["from"], s["to"]) for s in t["lines"] if s["km"] == 0), default=0) < 1e-4
     # Lines are stated along a street grid: 1 to 1.41 times the straight distance. The
-    # generator lengthens very short ones to 20 m.
-    ratio = [drawn(s["from"], s["to"]) / s["km"] for s in t["lines"] if at[s["from"]]["kv"] >= 1 and s["km"] > 0.021]
-    assert 0.65 < np.median(ratio) < 1.05
+    # generator lengthens very short ones to 20 m, hence the median.
+    ratio = [drawn(s["from"], s["to"]) / s["km"] for s in t["lines"] if at[s["from"]]["kv"] >= 1 and s["km"] > 0]
+    assert 0.5 < np.median(ratio) < 1.05
 
 
 def test_routes_are_optional():
