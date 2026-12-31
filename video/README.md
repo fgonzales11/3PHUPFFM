@@ -60,6 +60,18 @@ python build_data.py && mkdir -p seg && for k in 0 1 2 3; do node render.cjs $k 
 
 To look at stills without rendering, run `node shot.cjs sheet.jpg 3 .4 14 60 135 262`: output, columns, scale, then times in seconds.
 
+## Copy for the website
+
+The [feeder viewer](../web/README.md) opens on a compact copy with its subtitles beside it. After a change to the film:
+
+```bash
+ffmpeg -y -i 3PHUPFFM_overview.mp4 -map 0:v -map 0:a -map_chapters -1 -c:v libx264 -preset slow -tune animation -crf 29 -pix_fmt yuv420p -g 240 -c:a aac -b:a 96k -movflags +faststart ../web/src/app/overview/film.mp4
+```
+
+```bash
+ffmpeg -y -i captions.srt ../web/src/app/overview/film.vtt && ffmpeg -y -ss 29 -i 3PHUPFFM_overview.mp4 -frames:v 1 -vf scale=1280:-2 -q:v 4 ../web/src/app/overview/poster.jpg
+```
+
 ## Slide deck
 
 `deck/` turns the key frames into a 27-slide PowerPoint with the narration in the speaker notes. Text, charts and the table are editable; the drawings are pictures. It needs `src/data.js` from `build_data.py`:

@@ -3,7 +3,7 @@ import type { ScenarioResult, Topology } from "../shared/types.ts";
 import type { Imports } from "./imports.ts";
 
 /** The pages, in their order. */
-export type Step = "list" | "model" | "flow" | "controls" | "results";
+export type Step = "overview" | "list" | "model" | "flow" | "controls" | "results";
 export type Phase = "worst" | 1 | 2 | 3;
 
 export interface State {
@@ -29,7 +29,7 @@ const SLOW_MS = 2000;
 
 export function createStore(fetcher: typeof fetch, imports?: Pick<Imports, "find" | "renew">) {
   const state: State = {
-    feeder: "", topology: null, result: null, ...values(PRESETS.base), step: "list", phase: "worst", settled: false, status: "loading",
+    feeder: "", topology: null, result: null, ...values(PRESETS.base), step: "overview", phase: "worst", settled: false, status: "loading",
   };
   const listeners = new Set<() => void>();
   let current = new AbortController();

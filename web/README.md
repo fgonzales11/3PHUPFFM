@@ -6,6 +6,7 @@ serves the page, and one container runs the Python package from this repository.
 
 | Page | What it shows |
 |---|---|
+| Overview | A video of 5½ minutes, with subtitles, on why the model was built and how to use it |
 | 1 Network Model List | All networks with their size, to filter, sort and open |
 | 2 Network Model Viewer | Lines, transformers, loads, PV, regulators, capacitor banks, and load by phase |
 | 3 Power Flow | Predicted voltages, the predicted chance of convergence, and the error against the exact solver |
@@ -46,6 +47,12 @@ last eight networks in memory under names that only their visitors know. The
 page keeps the files and sends them again if the service has forgotten the
 network. OpenDSS scripts are read by `service/dss_reader.py`, not run, and
 see only the uploaded files. Pickles can only build tables and plain values.
+
+## The video
+
+The page opens on it. `src/app/overview/` holds a compact copy for the web, its subtitles and the
+picture shown before it plays. They are made from the film in [`video/`](../video/README.md); its README has the
+commands. Keep `film.mp4` below 25 MiB, the most that Cloudflare takes for one file.
 
 ## Run it locally
 

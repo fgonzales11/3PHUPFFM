@@ -1,0 +1,282 @@
+WEBVTT
+
+00:03.200 --> 00:06.155
+When we picture the power
+grid, we picture this.
+
+00:06.155 --> 00:09.664
+Tall towers, long spans, bulk
+power crossing a continent.
+
+00:10.364 --> 00:12.625
+But that isn't the part
+that reaches your house.
+
+00:13.525 --> 00:16.318
+That last stretch is the
+distribution feeder.
+
+00:16.318 --> 00:19.731
+Wooden poles, neighborhood
+transformers, rooftop solar.
+
+00:19.731 --> 00:21.717
+And it behaves very differently.
+
+00:22.417 --> 00:28.561
+This is 3PHUPFFM: a foundation model
+for unbalanced three-phase power flow.
+
+00:30.161 --> 00:34.630
+On the big transmission lines, the
+three phases carry nearly equal load.
+
+00:34.630 --> 00:39.036
+So engineers can often study one
+phase, and assume the other two match.
+
+00:39.536 --> 00:44.022
+A feeder doesn't allow that shortcut.
+One street hangs off phase A.
+
+00:44.022 --> 00:49.244
+The next, off phase B. And rooftop solar
+pushes power back on some phases, but
+
+00:49.244 --> 00:50.181
+not on others.
+
+00:50.681 --> 00:55.126
+So every conductor has to be solved,
+with the phases coupled together.
+
+00:55.126 --> 00:58.237
+That calculation is called
+unbalanced power flow.
+
+00:58.237 --> 01:03.063
+And planners run it again and again:
+for every hour, every load level, every
+
+01:03.063 --> 01:04.015
+new connection.
+
+01:04.615 --> 01:08.520
+In May 2026, Microsoft
+Research introduced GridSFM:
+
+01:08.520 --> 01:14.876
+a single model, trained across many
+transmission grids, that can adapt to new ones.
+
+01:15.276 --> 01:20.481
+3PHUPFFM takes that recipe to the
+other side of the substation.
+
+01:21.681 --> 01:24.241
+So how was it built? In four steps.
+
+01:24.741 --> 01:29.845
+Step one: feeders. Lots of them. The
+corpus holds more than five thousand
+
+01:29.845 --> 01:35.018
+distribution feeders, and about a fifth
+are held back, so the model can be
+
+01:35.018 --> 01:37.605
+tested on networks it has never seen.
+
+01:38.005 --> 01:44.207
+Version 0.4 adds one thousand and twenty
+synthetic feeders, for thirty-one
+
+01:44.207 --> 01:49.739
+primary voltage systems around the
+world, at both 50 and 60 hertz.
+
+01:50.139 --> 01:55.790
+An exact solver labels every case. Ordinary
+operating points, and cases loaded
+
+01:55.790 --> 02:01.296
+past the limit on purpose, so the model
+also learns what failure looks like.
+
+02:01.996 --> 02:07.208
+Step two: turn the feeder into a graph.
+A single bus isn't one point here.
+
+02:07.208 --> 02:12.279
+Phase A, phase B, phase C, and the
+neutral each get a node of their own.
+
+02:12.679 --> 02:16.482
+The edges come straight from the
+network's admittance matrix.
+
+02:16.482 --> 02:21.344
+So the coupling between phases, and
+through every transformer, is part of what
+
+02:21.344 --> 02:22.279
+the model sees.
+
+02:22.979 --> 02:27.946
+Step three: give it a head start. Two
+quick solver iterations produce a rough
+
+02:27.946 --> 02:31.235
+answer, and the network
+learns only the correction.
+
+02:31.635 --> 02:37.292
+Eight blocks compute that correction.
+Attention looks across the whole feeder.
+
+02:37.292 --> 02:42.877
+Message passing follows the wires. All
+together, just 2.4 million parameters.
+
+02:43.277 --> 02:48.193
+Out come the voltage on every conductor,
+and the probability that the power
+
+02:48.193 --> 02:49.635
+flow converges at all.
+
+02:50.335 --> 02:55.516
+Step four: train. The model is graded
+against the solver's answers, and against
+
+02:55.516 --> 03:00.959
+Kirchhoff's current law. If the currents
+at a node don't add up, it pays a penalty.
+
+03:02.159 --> 03:06.255
+So does one set of weights carry
+over to feeders it has never seen?
+
+03:06.655 --> 03:13.243
+On 119 SMART-DS feeders that played no
+part in training, the average voltage
+
+03:13.243 --> 03:19.830
+error was 34 millionths of per unit. On
+a 120-volt outlet, that's about four
+
+03:19.830 --> 03:21.737
+thousandths of a volt.
+
+03:22.337 --> 03:27.350
+It has limits. The largest, most
+heavily loaded feeders are still hard.
+
+03:27.350 --> 03:32.151
+And on feeders this size, a well-tuned
+exact solver is still faster.
+
+03:32.651 --> 03:37.673
+What you get is one model for every
+feeder, high accuracy for the same number
+
+03:37.673 --> 03:41.717
+of solver steps, and an early
+warning when a case won't solve.
+
+03:42.917 --> 03:47.440
+Here's how to use it. Everything on
+screen from here is real model output.
+
+03:48.140 --> 03:52.661
+First, predict. Install the package,
+load the weights from Hugging Face, and
+
+03:52.661 --> 03:54.327
+point the model at a feeder.
+
+03:54.727 --> 03:57.885
+One call returns the
+voltage on every phase.
+
+03:57.885 --> 04:02.551
+This network has 1,308 buses, and
+the prediction lands within one
+
+04:02.551 --> 04:06.929
+ten-thousandth of per unit of
+the exact solution, on average.
+
+04:07.929 --> 04:11.748
+Second, stress it. Scale up the
+load, and watch the voltage sag.
+
+04:12.248 --> 04:16.000
+At three and a half times the saved
+load, the convergence probability drops
+
+04:16.000 --> 04:20.611
+below one half. The exact
+solver fails at that same step.
+
+04:21.011 --> 04:25.802
+That makes it a useful screen. Near the
+limit the predicted voltages do drift,
+
+04:25.802 --> 04:28.136
+so send the close calls to the solver.
+
+04:29.136 --> 04:34.276
+Third, let the controls act.
+Voltage regulators step their taps.
+
+04:34.276 --> 04:40.539
+A capacitor bank switches in. And the
+lowest voltage on the feeder rises, from
+
+04:40.539 --> 04:41.744
+0.975 to 0.991.
+
+04:42.144 --> 04:45.621
+The settled taps and switches
+match the exact control loop.
+
+04:46.621 --> 04:51.371
+Fourth, run a whole day. Step the load
+and the solar through twenty-four hours,
+
+04:51.371 --> 04:55.880
+and the evening peak appears as a voltage
+dip at the far end of the feeder.
+
+04:57.080 --> 05:03.363
+And fifth, bring your own network. The
+converter reads OpenDSS, CIM XML, CYME,
+
+05:03.363 --> 05:09.324
+PowerFactory, MATPOWER, and PSS/E files,
+and checks each one with an exact
+
+05:09.324 --> 05:11.821
+solve before it saves anything.
+
+05:13.021 --> 05:18.066
+The code, the weights, the notebooks,
+and the synthetic feeders are all open,
+
+05:18.066 --> 05:19.507
+under the MIT license.
+
+05:19.907 --> 05:24.508
+Try the demo in your browser, or open
+the getting-started notebook and build a
+
+05:24.508 --> 05:25.688
+feeder from scratch.
+
+05:26.388 --> 05:29.028
+The tall towers have
+their foundation model.
+
+05:29.028 --> 05:31.188
+Now the street outside has one, too.

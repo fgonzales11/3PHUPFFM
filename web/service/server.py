@@ -29,6 +29,7 @@ from .topology import build_topology
 
 _NUMBER = re.compile(r"\d{1,2}\.\d\d")
 _KEPT = 40           # networks held in memory
+_PIECE = 1 << 18
 _KEPT_IMPORTS = 8    # of visitors; the page sends its files again when a network is gone
 
 
@@ -138,7 +139,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Connection", "close")
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(body)
+                for start in range(0, len(body), _PIECE):       # `timeout` holds for each piece, not for a whole film
+                    self.wfile.write(body[start:start + _PIECE])
         except (ConnectionError, TimeoutError):         # the visitor has moved on
             self.close_connection = True
 

@@ -48,7 +48,7 @@ const stepShown = ({ step, settled }: State): State["step"] => (step !== "result
 export function tiles(state: State): Tile[] {
   const { topology, result, load } = state;
   const step = stepShown(state);
-  if (!topology || !result || step === "list") return [];
+  if (!topology || !result || step === "overview" || step === "list") return [];
   if (step === "model") return networkTiles(topology, load);
   const shown = { step, phase: state.step === "results" ? "worst" : state.phase, topology, result } as const;
   return step === "flow" ? flowTiles(shown) : controlTiles(shown);
@@ -136,7 +136,7 @@ export function notices(state: State): string[] {
   }[status];
   const list = live ? [live] : [];
   if (!topology || !result) return list;
-  if (step === "list") return list;
+  if (step === "overview" || step === "list") return list;
   if (step === "model") {
     if (isImport(state.feeder)) return [...list, ...importNotices(topology)];
     if (IEEE.has(state.feeder)) return [...list, ...ieeeNotices(topology)];
