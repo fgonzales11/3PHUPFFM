@@ -1,0 +1,52 @@
+"""One load and solar setting as the result JSON of the web viewer (`ScenarioResult` in
+src/shared/types.ts): the model's prediction next to the exact solver."""
+from __future__ import annotations
+
+import numpy as np
+
+from threephupffm.inference import predict, predict_settled
+from threephupffm.physics import cci_solve, settle
+
+
+def run(model, feeder, load, solar):
+    powers = np.where(feeder.inj_is_load, load, solar) * feeder.baseline_powers
+    source, terminal = feeder.baseline_source, feeder.buses["bus_terminal"][feeder.buses["bus_phase"] > 0]
+    with np.errstate(all="ignore"):             # voltages overflow beyond the load limit
+        out = predict(model, feeder, powers, source)
+        exact, _, converged, _ = cci_solve(feeder, out["V"], powers)
+        if not converged:
+            exact, _, converged, _ = cci_solve(feeder, feeder.base_voltage(source), powers)
+        controls = _controls(model, feeder, powers, source, terminal, converged)
+    result = {"feeder": feeder.name, "load": load, "solar": solar, "pConverge": round(out["p_converge"], 5),
+              "converged": bool(converged), "vm": [None] * len(terminal), "errMean": None, "errMax": None}
+    if converged:
+        live = terminal[terminal >= 0]
+        error = np.abs(np.abs(out["V"][live]) - np.abs(exact[live]))
+        result.update(vm=_magnitudes(out["V"], terminal), errMean=_number(error.mean(), 8), errMax=_number(error.max(), 8))
+    return {**result, "controls": controls}
+
+
+def _controls(model, feeder, powers, source, terminal, converged):
+    """Where the regulators and capacitor banks end up. Without a converged exact control
+    loop there is nothing to compare with, and nothing is reported."""
+    saved = feeder.saved_state
+    exact = settle(feeder, powers, source) if converged else None
+    if exact is None or not exact.converged:
+        return {"taps": [{"before": int(t), "after": None} for t in saved.tap],
+                "banks": [{"before": bool(c), "after": None} for c in saved.cap],
+                "vm": [None] * len(terminal), "settled": False, "exactLoop": False, "matchesExact": None}
+    out = predict_settled(model, feeder, powers, source)
+    settled = bool(out["settled"])
+    agrees = settled == exact.settled and bool(out["state"].same(exact.state))
+    return {"taps": [{"before": int(a), "after": int(b)} for a, b in zip(saved.tap, out["state"].tap)],
+            "banks": [{"before": bool(a), "after": bool(b)} for a, b in zip(saved.cap, out["state"].cap)],
+            "vm": _magnitudes(out["V"], terminal), "settled": settled, "exactLoop": bool(out["exact"]),
+            "matchesExact": agrees if settled or exact.settled else None}
+
+
+def _number(value, digits):
+    return round(float(value), digits) if np.isfinite(value) else None
+
+
+def _magnitudes(v, terminal):
+    return [None if t < 0 else _number(abs(v[t]), 5) for t in terminal]

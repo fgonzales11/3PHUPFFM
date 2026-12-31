@@ -20,3 +20,4 @@ FEEDERS = {
     row["name"]: Entry(**{**row, "path": ROOT / row["path"]})
     for row in json.loads((ROOT / "web" / "feeders.json").read_text())
 }
+CHECKPOINT = ROOT / "model" / "checkpoints" / "3phupffm-v0.4.0rc2.pt"

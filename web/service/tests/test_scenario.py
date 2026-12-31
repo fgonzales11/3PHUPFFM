@@ -1,0 +1,58 @@
+import json
+
+import numpy as np
+import pytest
+from viewer_helpers import MODEL, feeder, result, topology
+
+from service.registry import FEEDERS
+from threephupffm.inference import predict
+from threephupffm.physics import settle
+
+ALARM = "p3rhs1_1247--p3rdt1194"
+
+
+@pytest.mark.parametrize("name", FEEDERS)
+def test_matches_package(name):
+    r, f = result(name, 1.3, 0.2), feeder(name)
+    powers = np.where(f.inj_is_load, 1.3, 0.2) * f.baseline_powers
+    expected = predict(MODEL, f, powers, f.baseline_source)
+    terminal = f.buses["bus_terminal"][f.buses["bus_phase"] > 0]
+    for got, t in zip(r["vm"], terminal, strict=True):
+        assert got is None if t < 0 else got == pytest.approx(abs(expected["V"][t]), abs=1e-5)
+    assert r["pConverge"] == pytest.approx(expected["p_converge"], abs=1e-4)
+    assert r["converged"] and r["errMax"] < 0.005
+
+
+def test_rows_match_topology():
+    buses = topology(ALARM)["buses"]
+    assert len(result(ALARM, 1.3, 0.2)["vm"]) == buses[-1]["row"] + len(buses[-1]["phases"])
+
+
+def test_beyond_limit_is_valid_json():
+    r = result(ALARM, 10, 1)
+    json.dumps(r, allow_nan=False)
+    assert not r["converged"] and r["pConverge"] < 0.5
+    assert set(r["vm"]) == {None} and r["errMean"] is None and r["errMax"] is None
+    assert set(r["controls"]["vm"]) == {None} and r["controls"]["matchesExact"] is None
+    assert not r["controls"]["settled"]
+    assert all(b["after"] is None for b in r["controls"]["banks"])
+
+
+def test_disagreement_keeps_voltages():
+    r = result(ALARM, 0.4, 1)
+    assert r["converged"] and r["pConverge"] < 0.5 and r["errMax"] is not None and r["controls"]["exactLoop"]
+
+
+def test_controls_act():
+    name = "p3rhs0_1247--p3rdt836"
+    controls, f = result(name, 1, 1)["controls"], feeder(name)
+    assert len(controls["taps"]) == 6 and any(t["before"] != t["after"] for t in controls["taps"])
+    exact = settle(f, f.baseline_powers, f.baseline_source)
+    assert controls["settled"] and controls["matchesExact"]
+    assert [t["after"] for t in controls["taps"]] == exact.state.tap.tolist()
+    assert [b["after"] for b in controls["banks"]] == exact.state.cap.tolist()
+
+
+def test_unsettled_controls_are_reported():
+    r = result("syn_50hz_10000_220-380_china_cis_000", 3, 1)
+    assert r["converged"] and not r["controls"]["settled"] and r["controls"]["matchesExact"] is False
