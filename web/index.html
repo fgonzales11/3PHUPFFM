@@ -3,7 +3,53 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Three-phase power flow on distribution feeders, predicted live by the 3PHUPFFM model" />
+    <meta name="theme-color" content="#1b2b33" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>3PHUPFFM | Feeder Viewer</title>
+    <script type="module" src="/src/app/main.ts"></script>
   </head>
-  <body></body>
+  <body>
+    <header>
+      <h1>3PHUPFFM <span>Feeder Viewer</span></h1>
+      <label>Dataset <select id="feeder"></select></label>
+      <label>Scenario <select id="scenario"></select></label>
+    </header>
+    <nav aria-label="Steps">
+      <ol id="steps">
+        <li><button type="button" data-step="1"><b>1</b><span>Network Model<small>Topology, equipment and loads</small></span></button></li>
+        <li><button type="button" data-step="2"><b>2</b><span>Power Flow<small>Predicted voltages and accuracy</small></span></button></li>
+        <li><button type="button" data-step="3"><b>3</b><span>Controls<small>Regulators and capacitor banks</small></span></button></li>
+      </ol>
+    </nav>
+    <main>
+      <dl id="tiles"></dl>
+      <div id="balance">
+        <div id="balance-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p id="summary"></p>
+      </div>
+      <div id="controls">
+        <label class="slider">
+          <span>Load <output id="load-value"></output></span>
+          <span class="track"><input id="load" type="range" /><i id="limit"></i></span>
+        </label>
+        <label class="slider">
+          <span>Solar <output id="solar-value"></output></span>
+          <span class="track"><input id="solar" type="range" /></span>
+        </label>
+        <fieldset id="phase">
+          <legend>Voltage shown</legend>
+          <label><input type="radio" name="phase" value="worst" checked />Worst phase</label>
+          <label><input type="radio" name="phase" value="1" />A</label>
+          <label><input type="radio" name="phase" value="2" />B</label>
+          <label><input type="radio" name="phase" value="3" />C</label>
+        </fieldset>
+      </div>
+      <div id="notices" role="status"></div>
+      <section id="map-area" aria-label="Map of the feeder">
+        <div id="map"></div>
+        <div id="legend"></div>
+      </section>
+    </main>
+  </body>
 </html>

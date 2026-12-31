@@ -75,3 +75,19 @@ def test_load_by_phase_agrees_with_the_power_flow():
     supplied = (v * np.conj(f.y @ v)).real * network(name)["sn_mva"] * 1000
     by_phase = supplied[f.fixed[f.src_pos]]             # source terminals, phases A to C
     assert t["totals"]["loadKwByPhase"] == pytest.approx(by_phase.tolist(), rel=0.08)
+
+
+@pytest.mark.parametrize("name", [e.name for e in FEEDERS.values() if not e.geographic])
+def test_synthetic_feeders_are_drawn_connected(name):
+    t = topology(name)
+    at = {b["id"]: b for b in t["buses"]}
+
+    def drawn(a, b):
+        return np.hypot(at[a]["x"] - at[b]["x"], at[a]["y"] - at[b]["y"])
+
+    assert max(drawn(d["bus"], d["to"]) for d in t["devices"] if "to" in d) < 1e-4
+    assert max((drawn(s["from"], s["to"]) for s in t["lines"] if s["km"] == 0), default=0) < 1e-4
+    # Lines are stated along a street grid: 1 to 1.41 times the straight distance. The
+    # generator lengthens very short ones to 20 m, hence the median.
+    ratio = [drawn(s["from"], s["to"]) / s["km"] for s in t["lines"] if at[s["from"]]["kv"] >= 1 and s["km"] > 0]
+    assert 0.65 < np.median(ratio) < 1.05

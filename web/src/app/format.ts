@@ -1,4 +1,4 @@
-import type { Bus, ScenarioResult, Topology } from "../shared/types.ts";
+import type { Bus, Device, ScenarioResult, Topology } from "../shared/types.ts";
 import type { Phase, State } from "./store.ts";
 
 export const LOW = 0.95;
@@ -177,4 +177,50 @@ function chance(p: number) {
   if (value < 1) return "less than a 1%";
   if (value > 99) return "more than a 99%";
   return `${/^(8|11$|18$)/.test(String(value)) ? "an" : "a"} ${value}%`;
+}
+
+const KINDS: Record<Device["kind"], string> = {
+  load: "Load", pv: "PV", transformer: "Transformer", regulator: "Regulator unit", bank: "Capacitor bank", source: "Source",
+};
+
+/** A bus or a device in words, with its voltages or control positions where the step shows them. */
+export function describeItem(topology: Topology, item: Bus | Device, result: ScenarioResult | null, step: State["step"]) {
+  const parts = "kind" in item ? describeDevice(topology, item, result, step) : describeBus(item, result, step);
+  return { title: item.name, detail: parts.join(", ") };
+}
+
+function describeBus(bus: Bus, result: ScenarioResult | null, step: State["step"]): string[] {
+  const leg = Math.round((bus.kv * 1000) / Math.sqrt(3));
+  const parts = ["Bus", bus.split ? `${leg}/${2 * leg} V service` : `${Number(bus.kv.toFixed(3))} kV`];
+  if (step === 1 || !result) return [...parts, terminals(bus.phases, bus.split)];
+  const vm = voltages(result, step);
+  return [...parts, ...bus.phases.map((phase, i) => {
+    const value = vm[bus.row + i] ?? null;
+    return `${bus.split ? `leg ${phase}` : "ABC"[phase - 1]} ${value === null ? "no voltage" : value.toFixed(4)}`;
+  })];
+}
+
+function describeDevice(topology: Topology, device: Device, result: ScenarioResult | null, step: State["step"]): string[] {
+  const parts = [KINDS[device.kind]];
+  if (device.kva !== undefined && device.kind === "transformer") parts.push(`${Number(device.kva.toFixed(1))} kVA`);
+  if (device.kw !== undefined) parts.push(power(device.kw));
+  if (device.kvar) parts.push(`${Number(device.kvar.toFixed(1))} kvar`);
+  const split = topology.buses.find((bus) => bus.id === device.bus)?.split ?? false;
+  parts.push(terminals(device.phases, split && device.kind !== "transformer"));
+  if (step !== 3 || !result) return parts;
+  const index = topology.devices.filter((other) => other.kind === device.kind).indexOf(device);
+  if (device.kind === "regulator") {
+    const { before, after } = result.controls.taps[index]!;
+    parts.push(after === null ? `tap ${before} at the start` : after === before ? `tap stays at ${before}` : `tap ${before} to ${after}`);
+  } else if (device.kind === "bank") {
+    const { before, after } = result.controls.banks[index]!;
+    const word = (closed: boolean) => (closed ? "closed" : "open");
+    parts.push(after === null ? `${word(before)} at the start` : after === before ? `stays ${word(before)}` : `${word(before)} to ${word(after)}`);
+  }
+  return parts;
+}
+
+function terminals(phases: number[], split: boolean) {
+  const names = phases.map((phase) => (split ? phase : "ABC"[phase - 1])).join(", ");
+  return `${split ? "leg" : "phase"}${phases.length > 1 ? "s" : ""} ${names}`;
 }

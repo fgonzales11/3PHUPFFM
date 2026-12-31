@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "*.ts", ".cloudflare/types"]
+  "include": ["src/app", "src/shared", "tests"]
 }

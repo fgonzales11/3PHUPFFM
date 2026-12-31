@@ -103,18 +103,52 @@ def _split_services(net):
 def _buses(entry, feeder, net, split):
     geo = net["bus_geo"].groupby(level=0).first()
     columns, digits = (("Longitude", "Latitude"), 6) if entry.geographic else (("x", "y"), 5)
-    x, y = (geo[c].round(digits).to_dict() for c in columns)
+    x, y = (geo[c].to_dict() for c in columns)
+    if not entry.geographic:
+        x, y = _connected(net, x, y)
     kv = net["bus"]["vn_kv"].groupby(level=0).first().to_dict()
     buses, row = {}, 0
     for index, phase, name in zip(feeder.buses["bus_index"], feeder.buses["bus_phase"], feeder.buses["bus_name"]):
         index = int(index)
         bus = buses.setdefault(index, {
-            "id": index, "name": str(name), "kv": float(kv[index]), "x": float(x[index]), "y": float(y[index]),
+            "id": index, "name": str(name), "kv": float(kv[index]), "x": round(float(x[index]), digits),
+            "y": round(float(y[index]), digits),
             "phases": [], "row": row, "split": index in split})
         if phase > 0:
             bus["phases"].append(int(phase))
             row += 1
     return list(buses.values())
+
+
+def _connected(net, x, y):
+    """Positions in km with every switch and transformer at one place. The generator scales
+    only its medium-voltage buses to km, so what they feed is moved to them, walking from
+    the source; a low-voltage bus keeps its offset from its transformer."""
+    kv = net["bus"]["vn_kv"].groupby(level=0).first()
+    line, switch = _active(net["line"]), net["switch"]
+    neighbours = defaultdict(set)
+    for joint, pairs in (
+            (False, zip(line["from_bus"], line["to_bus"])),
+            (True, zip(switch["bus"], switch["element"])),
+            (True, ((order[0], order[-1]) for _, _, order in _windings(net)))):
+        for a, b in pairs:
+            neighbours[int(a)].add((int(b), joint))
+            neighbours[int(b)].add((int(a), joint))
+    source = int(net["ext_grid_sequence"]["bus"].iloc[0])
+    placed, queue = {source: (x[source], y[source])}, [source]
+    while queue:
+        bus = queue.pop()
+        for other, joint in neighbours[bus]:
+            if other in placed:
+                continue
+            if joint:
+                placed[other] = placed[bus]
+            elif kv[other] >= 1:
+                placed[other] = x[other], y[other]
+            else:
+                placed[other] = placed[bus][0] + x[other] - x[bus], placed[bus][1] + y[other] - y[bus]
+            queue.append(other)
+    return ({k: placed.get(k, (x[k], y[k]))[0] for k in x}, {k: placed.get(k, (x[k], y[k]))[1] for k in y})
 
 
 def _lines(entry, net):

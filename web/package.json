@@ -10,9 +10,10 @@
     "dev": "cf dev",
     "build": "cf build",
     "test": "vitest run",
-    "typecheck": "cf workers types && tsc --noEmit"
+    "typecheck": "cf workers types && tsc -p tsconfig.worker.json && tsc"
   },
   "dependencies": {
+    "@fontsource/barlow": "6.0.2",
     "maplibre-gl": "6.23.1"
   },
   "devDependencies": {
