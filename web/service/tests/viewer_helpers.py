@@ -1,6 +1,8 @@
 """Cached model, feeders and results shared by the tests."""
 from functools import lru_cache
 
+import pytest
+
 from service.registry import CHECKPOINT, FEEDERS
 from service.scenario import run
 from service.topology import build_topology
@@ -28,3 +30,15 @@ def topology(name):
 @lru_cache(None)
 def result(name, load, solar):
     return run(MODEL, feeder(name), load, solar)
+
+
+def same(a, b):
+    """Equal structure, and numbers equal within 2e-5: PyTorch rounds differently with
+    the number of threads."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(same, a, b))
+    if isinstance(a, float) or isinstance(b, float):
+        return a == pytest.approx(b, abs=2e-5)
+    return a == b

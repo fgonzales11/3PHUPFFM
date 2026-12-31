@@ -1,0 +1,19 @@
+# Nothing enters the image unless it is listed here.
+*
+!model/threephupffm/*.py
+!model/checkpoints/3phupffm-v0.4.0rc2.pt
+!web/feeders.json
+!web/presets.json
+!web/service/*.py
+!web/service/requirements.txt
+!networks/examples/*.pkl
+!networks/synthetic_v05/syn_60hz_12470y7200_277-480_us_commercial_000.pkl
+!networks/synthetic_v05/syn_60hz_24940y14400_120-240_canada_000.pkl
+!networks/synthetic_v05/syn_60hz_13200y7620_127-220_latin_america_60_000.pkl
+!networks/synthetic_v05/syn_60hz_22900y13200_220-380_korea_000.pkl
+!networks/synthetic_v05/syn_60hz_6600_100-200_japan_west_000.pkl
+!networks/synthetic_v05/syn_50hz_11000_240-415_commonwealth_000.pkl
+!networks/synthetic_v05/syn_50hz_20000_230-400_europe_000.pkl
+!networks/synthetic_v05/syn_50hz_10000_220-380_china_cis_000.pkl
+!networks/synthetic_v05/syn_50hz_22000_230-400_southeast_asia_000.pkl
+!networks/synthetic_v05/syn_50hz_34500_230-400_turkey_000.pkl

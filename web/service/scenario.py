@@ -3,12 +3,35 @@ src/shared/types.ts): the model's prediction next to the exact solver."""
 from __future__ import annotations
 
 import numpy as np
+import torch
 
 from threephupffm.inference import predict, predict_settled
 from threephupffm.physics import cci_solve, settle
 
 
+class _Reuse:
+    """The model, answering a repeated input from its last run: `predict_settled` starts
+    with the input that `predict` has just used."""
+
+    def __init__(self, model):
+        self.model, self.batch, self.out = model, None, None
+
+    def eval(self):
+        self.model.eval()
+
+    def __call__(self, batch):
+        if self.batch is None or not _equal(batch, self.batch):
+            self.batch, self.out = batch, self.model(batch)
+        return self.out
+
+
+def _equal(a, b):
+    return a.keys() == b.keys() and all(
+        torch.equal(a[k], b[k]) if torch.is_tensor(a[k]) else a[k] == b[k] for k in a)
+
+
 def run(model, feeder, load, solar):
+    model = _Reuse(model)
     powers = np.where(feeder.inj_is_load, load, solar) * feeder.baseline_powers
     source, terminal = feeder.baseline_source, feeder.buses["bus_terminal"][feeder.buses["bus_phase"] > 0]
     with np.errstate(all="ignore"):             # voltages overflow beyond the load limit

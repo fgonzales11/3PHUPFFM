@@ -21,3 +21,5 @@ FEEDERS = {
     for row in json.loads((ROOT / "web" / "feeders.json").read_text())
 }
 CHECKPOINT = ROOT / "model" / "checkpoints" / "3phupffm-v0.4.0rc2.pt"
+PRESETS = json.loads((ROOT / "web" / "presets.json").read_text())
+MAX_LOAD, MAX_SOLAR = 10.0, 2.0

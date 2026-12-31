@@ -2,10 +2,11 @@ import json
 
 import numpy as np
 import pytest
-from viewer_helpers import MODEL, feeder, result, topology
+from viewer_helpers import MODEL, feeder, result, same, topology
 
 from service.registry import FEEDERS
-from threephupffm.inference import predict
+from service.scenario import run
+from threephupffm.inference import predict, predict_settled
 from threephupffm.physics import settle
 
 ALARM = "p3rhs1_1247--p3rdt1194"
@@ -56,3 +57,25 @@ def test_controls_act():
 def test_unsettled_controls_are_reported():
     r = result("syn_50hz_10000_220-380_china_cis_000", 3, 1)
     assert r["converged"] and not r["controls"]["settled"] and r["controls"]["matchesExact"] is False
+
+
+@pytest.mark.parametrize("name, load", [("p3rhs0_1247--p3rdt836", 1.0), (ALARM, 1.3)])
+def test_model_runs_once_per_input(name, load):
+    class Counting:
+        batches = []
+
+        def eval(self):
+            pass
+
+        def __call__(self, batch):
+            self.batches.append(batch)
+            return MODEL(batch)
+
+    counting, f = Counting(), feeder(name)
+    assert same(run(counting, f, load, 1.0), result(name, load, 1.0))
+    assert len(counting.batches) == 2           # at the saved and at the settled control state
+
+    powers = np.where(f.inj_is_load, load, 1.0) * f.baseline_powers
+    expected = predict_settled(MODEL, f, powers, f.baseline_source)
+    assert [t["after"] for t in result(name, load, 1.0)["controls"]["taps"]] == expected["state"].tap.tolist()
+    assert [b["after"] for b in result(name, load, 1.0)["controls"]["banks"]] == expected["state"].cap.tolist()

@@ -110,8 +110,9 @@ voltages *(call)*.
   checkpoint and the chosen feeders built into the image. It is not reachable except
   through the Worker.
 - **Cost limits:** one container instance at most, sleep after a few idle minutes, cached
-  results, and a rate limit per visitor *(call)*. Instance size is chosen by measurement,
-  starting from `standard-1`.
+  results, and a rate limit per visitor *(call)*. The instance size is
+  `standard-2` (1 vCPU): a new scenario on the largest feeders took 1.3 to 2.0 s on one CPU
+  of a development Mac, and twice that on half a CPU.
 - **CLI:** Cloudflare's `cf` 1.0 with `cloudflare.config.ts`, its default for new projects.
 
 ## Errors
