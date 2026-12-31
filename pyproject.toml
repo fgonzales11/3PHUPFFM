@@ -44,6 +44,9 @@ dependencies = [
 test = [
     "pytest>=7,<9",
 ]
+opendss = [
+    "OpenDSSDirect.py>=0.9.4,<0.10",
+]
 notebook = [
     "matplotlib>=3.7,<4",
     "notebook>=7,<8",
@@ -63,5 +66,5 @@ include = ["threephupffm*"]
 exclude = ["examples*", "samples*", "checkpoints*", "tests*"]
 
 [tool.pytest.ini_options]
-testpaths = ["model/tests"]
-pythonpath = ["model"]
+testpaths = ["model/tests", "networks/converter/tests"]
+pythonpath = ["model", "."]

@@ -12,6 +12,7 @@ dist/
 /networks/synthetic/
 /networks/sfo/
 /networks/sfo_held/
+/networks/*.dss
 /corpus/
 .claude
 .agents
