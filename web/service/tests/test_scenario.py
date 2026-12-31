@@ -82,7 +82,7 @@ def test_controls_act():
 
 
 def test_unsettled_controls_are_reported():
-    r = result("syn_50hz_10000_220-380_china_cis_000", 3, 1)
+    r = result("syn_50hz_20000_230-400_europe_008", 3, 1)
     assert r["converged"] and not r["controls"]["settled"] and r["controls"]["matchesExact"] is False
 
 

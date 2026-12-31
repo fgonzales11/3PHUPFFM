@@ -17,7 +17,7 @@ The networks come in three categories:
 - **Example**: ten generated networks, one for each of ten voltage systems.
 - **SMART-DS**: eleven feeders from a synthetic dataset placed on real streets.
   They are not a utility's network.
-- **Generated**: the other 1,010 networks of `networks/synthetic_v05/`. Like the
+- **Generated**: the other 1,010 networks of `networks/synthetic_v06/`. Like the
   examples they have no location, so they are drawn without a street map.
 
 The model predicts voltages. The predicted currents and powers on the Results
@@ -95,7 +95,7 @@ Only use pickle files you trust: opening one can run code.
    `npm run data` and the tests.
 
 `generated.json` lists the sets of generated networks. Each set stands for the
-ten files `<name>_000.pkl` to `<name>_009.pkl` in `networks/synthetic_v05/`,
+ten files `<name>_000.pkl` to `<name>_009.pkl` in `networks/synthetic_v06/`,
 without those that `feeders.json` already lists.
 
 The scenarios are in `presets.json`.

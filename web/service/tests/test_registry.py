@@ -12,7 +12,7 @@ def test_every_network_is_listed_once():
     assert Counter(e.category for e in FEEDERS.values()) == {"Example": 10, "SMART-DS": 11, "Generated": 1010}
     paths = {e.path for e in FEEDERS.values()}
     assert len(paths) == len(FEEDERS) and all(p.is_file() for p in paths)
-    assert paths >= set((ROOT / "networks" / "synthetic_v05").glob("*.pkl"))
+    assert paths >= set((ROOT / "networks" / "synthetic_v06").glob("*.pkl"))
 
 
 def test_only_smartds_has_a_real_location():

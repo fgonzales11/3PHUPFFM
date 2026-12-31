@@ -31,7 +31,7 @@ def _entries():
         for number in range(10):
             name = f"{row['name']}_{number:03d}"
             if name not in names:
-                yield Entry(name, name, "Generated", row["subset"], ROOT / "networks" / "synthetic_v05" / f"{name}.pkl", False)
+                yield Entry(name, name, "Generated", row["subset"], ROOT / "networks" / "synthetic_v06" / f"{name}.pkl", False)
 
 
 FEEDERS = {entry.name: entry for entry in _entries()}
