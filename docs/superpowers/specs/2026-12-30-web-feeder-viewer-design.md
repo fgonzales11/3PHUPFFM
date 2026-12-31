@@ -30,6 +30,8 @@ time.
 ## Anti-goals
 
 - Presenting model output as measured or exact.
+- Claiming that the model is faster than the exact solver. On a CPU, for one scenario, it
+  is not: about 0.1 s against a few milliseconds on these feeders.
 - A page that stays blank while the model server starts.
 - An open endpoint that can run up a bill.
 
@@ -68,8 +70,14 @@ so. If the convergence probability is too low and the exact loop took over, the 
 that too.
 
 **Scenarios.** Base (load 1.0, solar 1.0), Light load (0.4, 1.0), Peak (1.3, 0.2) and
-High solar (0.6, 1.5) *(call: the values)*. They set two sliders, load 0 to 3 and solar 0
-to 2, in steps of 0.05 *(call)*. The upper load range reaches cases that do not converge.
+High solar (0.6, 1.5) *(call: the values)*. They set two sliders, load 0 to 10 and solar 0
+to 2, in steps of 0.05 *(call)*. The load slider marks the load at which the exact solver
+stops converging. Measured on 2026-12-30 with solar at 1.0, this limit lies between 3.2 and
+9.9 times the saved load on the 21 chosen feeders.
+
+**When model and solver disagree.** Both answers are shown. This happens in a preset:
+`p3rhs1_1247--p3rdt1194` at Light load gets a convergence probability of 0.09, and the
+exact solver converges. When the solver does not converge, no voltages are drawn.
 
 Clicking a bus, line or device shows its name, phases, rating and, in steps 2 and 3, its
 voltages *(call)*.
