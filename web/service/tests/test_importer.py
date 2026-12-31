@@ -13,6 +13,7 @@ from scipy.io import savemat
 from viewer_helpers import MODEL
 
 from networks.converter import ConversionError
+from networks.converter.tests.test_cim import cgmes
 from networks.converter.tests.test_powerfactory import network as dgs_network
 from service import dss_reader, importer
 from service.branches import build_network
@@ -71,7 +72,8 @@ def sources():
             "branch": np.array([[1, 2, .01, .05, .01, 0, 0, 0, 0, 0, 1, -360, 360]])}
     mat = io.BytesIO()
     savemat(mat, {"mpc": case})
-    return {".m": (FIXTURES / "matpower" / "powercad_v1.m").read_bytes(), ".mat": mat.getvalue(),
+    cim = (FIXTURES / "cim" / "ieee13_2021.xml").read_bytes()
+    return {".xml": cim, ".rdf": cim, ".m": (FIXTURES / "matpower" / "powercad_v1.m").read_bytes(), ".mat": mat.getvalue(),
             ".raw": (FIXTURES / "psse" / "case30.raw").read_bytes(), ".dgs": dgs_network().encode(),
             ".dss": SCRIPT.encode(), ".pkl": (ROOT / "networks" / "getting_started_controls.pkl").read_bytes(),
             ".pickle": FEEDERS["p3rhs1_1247--p3rdt1205"].path.read_bytes()}
@@ -88,6 +90,33 @@ def test_every_type_becomes_a_result(suffix):
     json.dumps([t, r], allow_nan=False)
     assert r["converged"] and t["totals"]["loads"] > 0 and len(r["flows"]["exact"]["amps"]) > 0
     assert len({(b["x"], b["y"]) for b in t["buses"]}) > 1
+
+
+def cim_files(tmp_path):
+    (tmp_path / "source").mkdir()
+    cgmes(tmp_path / "source")
+    return {path.name: path.read_bytes() for path in (tmp_path / "source").iterdir()}
+
+
+@pytest.mark.parametrize("way", ["files", "archive", "archives"])
+def test_the_files_of_a_cim_model_are_read_together(tmp_path, way):
+    files = cim_files(tmp_path)
+    if way == "archive":
+        files = {"town.zip": zipped({f"inner/{name}": content for name, content in files.items()})}
+    elif way == "archives":                                    # one for each file, as they are exchanged
+        files = {name.replace(".xml", ".zip"): zipped({name: content}) for name, content in files.items()}
+    tables, about = importer.load(request(files))
+    assert about["subset"] == "CIM" and about["label"] == {"archive": "inner"}.get(way, "model")
+    assert tables["asymmetric_load"].p_mw.sum() == pytest.approx(6)
+
+
+def test_an_incomplete_cim_model_says_so(tmp_path):
+    with pytest.raises(ImportProblem, match="^[^/]*several files"):
+        importer.load(request({"model_EQ.xml": cim_files(tmp_path)["model_EQ.xml"]}))
+
+
+def test_other_xml_files_do_not_hide_a_network(tmp_path):
+    assert choose(tmp_path, {"net.dss": SCRIPT, "settings.xml": "<a/>"}) == "net.dss"
 
 
 def test_a_bundled_network_survives_the_import():

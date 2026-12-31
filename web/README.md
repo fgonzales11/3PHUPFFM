@@ -37,8 +37,9 @@ Where the solver does not converge, the page shows no voltages.
 ## Import a network
 
 The list page takes OpenDSS (`.dss`), MATPOWER (`.m`, `.mat`), PSS/E (`.raw`),
-PowerFactory (`.dgs`) and pickle files, or a `.zip` of a folder, up to 50 MB and
-20,000 terminals. The page sends them to `POST /api/import`. The service reads
+PowerFactory (`.dgs`), CIM (`.xml`, `.rdf`) and pickle files, or a `.zip` of a
+folder, up to 50 MB and 20,000 terminals. The files of a CGMES model are read
+together. The page sends them to `POST /api/import`. The service reads
 them in a process of its own with a time limit, deletes them, and keeps the
 last eight networks in memory under names that only their visitors know. The
 page keeps the files and sends them again if the service has forgotten the

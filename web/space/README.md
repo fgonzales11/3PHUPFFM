@@ -37,6 +37,7 @@ The networks are synthetic: 11 SMART-DS feeders, placed on real streets but not 
 | `.m`, `.mat` | MATPOWER case |
 | `.raw` | PSS/E power flow case |
 | `.dgs` | PowerFactory DGS export |
+| `.xml`, `.rdf` | CIM feeder (CIM100), or all files of a CGMES model together |
 | `.pkl`, `.pickle` | Network tables of 3PHUPFFM, multiconductor or SMART-DS |
 
 Your files are sent to this Space and read there. Scripts are read, not run, and pickles are opened with a

@@ -528,6 +528,13 @@ def test_cgmes_files_are_read_together(tmp_path, phasors, packed):
     np.testing.assert_allclose(phasors(net)["b"], phasors(build.finish())["b"], atol=1e-6)
 
 
+def test_folders_inside_a_folder_are_read_too(tmp_path):
+    cgmes(tmp_path)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "model_SSH.xml").rename(tmp_path / "state" / "model_SSH.xml")
+    assert convert(tmp_path)["asymmetric_load"].p_mw.sum() == pytest.approx(6)
+
+
 def test_command_line_reads_a_folder(tmp_path, capsys):
     folder = tmp_path / "model"
     folder.mkdir()

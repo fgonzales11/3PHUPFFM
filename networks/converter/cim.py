@@ -1064,7 +1064,8 @@ def read_cim(path):
     path, model = Path(path), Model()
     try:
         if path.is_dir():
-            files = sorted(p for p in path.iterdir() if p.suffix.lower() in FILES)
+            files = sorted(p for p in path.rglob("*") if p.suffix.lower() in FILES and p.is_file()
+                           and not p.name.startswith("."))
             for file in files:
                 with file.open("rb") as stream:
                     _parse(stream, file.name, model)

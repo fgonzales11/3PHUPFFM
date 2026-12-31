@@ -7,6 +7,7 @@ files are read in a process of its own with a time limit: `python -m service.imp
 from __future__ import annotations
 
 import json
+import os
 import pickle
 import re
 import resource
@@ -35,8 +36,9 @@ MAX_TERMINALS = 20_000              # one per phase or neutral of a bus
 MAX_NOTES = 50
 SECONDS = 90
 FORMATS = {".dss": "OpenDSS", ".m": "MATPOWER", ".mat": "MATPOWER", ".raw": "PSS/E", ".dgs": "PowerFactory",
-           ".pkl": "Pickle", ".pickle": "Pickle"}
+           ".pkl": "Pickle", ".pickle": "Pickle", ".xml": "CIM", ".rdf": "CIM"}
 SUFFIXES = tuple(FORMATS)
+CIM = (".xml", ".rdf")
 
 
 class ImportProblem(ValueError):
@@ -196,12 +198,16 @@ def _main_script(scripts: list[Path]) -> Path:
 
 
 def main_file(files: list[Path], folder: Path) -> Path:
-    """The file that holds the network. One chosen next to an archive goes before those inside."""
+    """The file that holds the network. One chosen next to an archive goes before those inside. For a CIM
+    model in several files it is the folder that holds them all."""
     networks = [path for path in files if path.suffix.lower() in SUFFIXES]
     if not networks:
         raise ImportProblem(f"No network among the files. These types can be imported: {', '.join(SUFFIXES)}, or a .zip "
                             "with them")
-    networks = [path for path in networks if path.parent == folder] or networks
+    others = [path for path in networks if path.suffix.lower() not in CIM]     # XML files also go along with these
+    if not others:
+        return networks[0] if len(networks) == 1 else Path(os.path.commonpath([path.parent for path in networks]))
+    networks = [path for path in others if path.parent == folder] or others
     scripts = [path for path in networks if path.suffix.lower() == ".dss"]
     if scripts and len(scripts) == len(networks):
         return scripts[0] if len(scripts) == 1 else _main_script(scripts)
@@ -357,8 +363,15 @@ def _walk(order, first):
 
 
 def label(path: Path, folder: Path) -> str:
-    """The name of the file, or of its folder for a Master.dss."""
-    stem = path.parent.name.removesuffix(" (zip)") if path.stem.lower() == "master" and path.parent != folder else path.stem
+    """The name of the file, or of its folder for a Master.dss, or what the files of a CIM model have in common."""
+    if path == folder:
+        names = {file.stem for file in path.rglob("*") if file.suffix.lower() in CIM}
+        stem = os.path.commonprefix(sorted(names)).strip(" _-.") or "CIM model"
+    elif path.is_dir():
+        stem = path.name.removesuffix(" (zip)")
+    else:
+        stem = path.parent.name.removesuffix(" (zip)") \
+            if path.stem.lower() == "master" and path.parent != folder else path.stem
     return re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in stem)).strip()[:40] or "network"
 
 
@@ -392,14 +405,15 @@ def main(folder: Path, target: Path) -> dict:
         smartds.export_network(net, target, keep=("bus_geo", "line_geo"))
         if len(notes) > MAX_NOTES:
             notes[MAX_NOTES:] = [f"And {len(notes) - MAX_NOTES} more."]
-        return {"label": label(path, folder), "subset": FORMATS[path.suffix.lower()], "notes": notes}
+        return {"label": label(path, folder), "subset": "CIM" if path.is_dir() else FORMATS[path.suffix.lower()],
+                "notes": notes}
     except MemoryError:                                    # compact networks need the most
         return {"error": "The network needs more memory than this page can give it"}
     except Exception as error:
         if not isinstance(error, ValueError) or not str(error):
             traceback.print_exc()
             return {"error": f"The network could not be read ({type(error).__name__})"}
-        return {"error": str(error).replace(f"{folder}/", "")[:1000]}
+        return {"error": str(error).replace(f"{folder}/", "").replace(f"{folder}: ", "")[:1000]}
 
 
 if __name__ == "__main__":
