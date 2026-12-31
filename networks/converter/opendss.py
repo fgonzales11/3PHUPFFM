@@ -26,6 +26,8 @@ CONVERTED = {"vsource", "line", "transformer", "load", "generator", "pvsystem", 
 PROTECTION = {"fuse", "relay", "recloser"}
 WITHOUT_EFFECT = PROTECTION | {"monitor", "energymeter", "sensor", "swtcontrol", "regcontrol", "capcontrol",
                                "invcontrol", "expcontrol", "storagecontroller", "gendispatcher"}
+OPEN = 1                              # OpenDSS's number for the action and state of a switch control
+ACTING = (0, 1)                       # the control modes STATIC and EVENT: in others a snapshot moves no switch
 UNSETTLED = 485                       # OpenDSS error number: control iterations exceeded
 CURVE_POINTS = 8                      # the most a Q(V) curve can have in 3PHUPFFM
 LEFT_OUT = ("Only volt-var control at the inverter's own bus, with a curve in terms of the inverter's full rating "
@@ -122,6 +124,7 @@ class _Circuit:
         for name in names:
             if name.split(".")[0].lower() in PROTECTION:   # their tripping is not part of the network
                 dss.Circuit.Disable(name)
+        self.settle_switches()
         if not any(self.base_kv(name) for name in dss.Circuit.AllBusNames()):
             command(f"Set VoltageBases=[{' '.join(map(repr, self.ratings()))}]")
             command("CalcVoltageBases")
@@ -162,6 +165,20 @@ class _Circuit:
         if not dss.Solution.Converged():
             raise ConversionError("OpenDSS does not converge with constant-power loads")
         return voltage_dependent
+
+    def settle_switches(self):
+        """Leave the switches where the script puts them, and take their controls out: a change of the
+        solution mode would return each switch to its normal state."""
+        control, moves, names = self.dss.SwtControls, [], []
+        acting = self.dss.Solution.ControlMode() in ACTING
+        for name in _each(control):
+            names.append(name)
+            if acting and control.Action() != control.State() and not control.IsLocked():   # due at the next solution
+                moves.append((control.Action(), control.SwitchedObj(), control.SwitchedTerm()))
+        for action, switch, terminal in moves:
+            self.dss.Text.Command(f'{"Open" if action == OPEN else "Close"} "{switch}" {terminal}')
+        for name in names:
+            self.dss.Circuit.Disable(f"SwtControl.{name}")
 
     def base_kv(self, bus):
         self.dss.Circuit.SetActiveBus(bus)

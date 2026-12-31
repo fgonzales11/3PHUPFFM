@@ -255,6 +255,30 @@ def test_protection_does_not_trip(script):
     assert check(net)["load_mw"] == pytest.approx(.9)
 
 
+@pytest.mark.parametrize("tail", ["", TAIL], ids=["unsolved", "solved"])
+@pytest.mark.parametrize("statements, closed", [
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 action=c", True),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 action=o", False),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 action=c\nEdit SwtControl.c action=o", False),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=2 action=o\nEdit SwtControl.c action=c", True),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 normal=open state=closed", True),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 normal=closed state=open", False),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 action=o lock=y", True),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 action=c\nOpen Line.tie 1", False),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 action=o\nSet ControlMode=OFF", True),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 action=o\nSet ControlMode=TIME", True),
+    ("New SwtControl.c switchedobj=Line.tie switchedterm=1 action=o\nSet ControlMode=MULTIRATE", True),
+])
+@pytest.mark.filterwarnings("ignore::networks.converter.ConversionWarning")
+def test_switch_controls_end_where_the_script_leaves_them(script, statements, closed, tail):
+    net = convert(script(f"""New Line.tie bus1=b bus2=c switch=y
+New Line.spare bus1=src bus2=c linecode=a length=9 units=km
+New Load.a phases=3 bus1=c kv=12.47 kw=900
+{statements}""", tail=tail))
+    assert net["switch"].closed.tolist() == [closed] * 3
+    assert check(net)["solved"]
+
+
 def test_redirected_files_are_read_and_nothing_is_written(script, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "parts").mkdir()
