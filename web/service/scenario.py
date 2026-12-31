@@ -45,7 +45,7 @@ def run(model, network, load, solar):
               "converged": bool(converged), "vm": [None] * len(terminal), "exactVm": [None] * len(terminal), "flows": None, **_errors()}
     if converged:
         result.update(vm=_magnitudes(out["V"], terminal), exactVm=_magnitudes(exact, terminal), **_errors(out["V"], exact, terminal),
-                      flows={"predicted": branches.flows(out["V"], feeder.saved_state),
+                      flows={"predicted": branches.flows(out["V"], feeder.saved_state, predicted=True),
                              "exact": branches.flows(exact, feeder.saved_state)})
     return {**result, "controls": controls}
 
@@ -64,7 +64,7 @@ def _controls(model, feeder, branches, powers, source, terminal, converged):
     agrees = settled == exact.settled and bool(out["state"].same(exact.state))
     comparable = settled or exact.settled
     errors = _errors(out["V"], exact.voltage, terminal) if comparable and not out["exact"] else _errors()
-    flows = {"predicted": None if out["exact"] else branches.flows(out["V"], out["state"]),
+    flows = {"predicted": None if out["exact"] else branches.flows(out["V"], out["state"], predicted=True),
              "exact": branches.flows(exact.voltage, exact.state)}
     return {"taps": [{"before": int(a), "after": int(b), "exact": int(c)}
                      for a, b, c in zip(saved.tap, out["state"].tap, exact.state.tap)],

@@ -34,6 +34,7 @@ const FLOW: Column[] = [
 
 const AS_SAVED = "The controls are held as saved, so there is nothing to compare. Choose “After they act” to see where they move.";
 const FROM_VOLTAGES = "Predicted currents and powers are worked out from the predicted voltages.";
+const NO_IMPEDANCE = "Fuses and other lines with almost no impedance have a calculated value only, because there the smallest voltage error would decide the current. Closed switches are left out.";
 
 /** Predicted against calculated values, one row per element and phase. */
 export function resultTable(topology: Topology, result: ScenarioResult, tab: Tab, settled: boolean): ResultTable {
@@ -76,7 +77,7 @@ export function resultTable(topology: Topology, result: ScenarioResult, tab: Tab
         rows: topology.lines.flatMap((line) => line.row === undefined ? [] : line.phases.map((phase, i) => row(
           line.name, phaseName(phase, buses.get(line.from)!.split), ...flow(line.row! + i)))),
         empty: "This network has no lines.",
-        note: `At the start of each line; negative power flows towards the start. ${FROM_VOLTAGES} Closed switches are left out: they have no impedance to work it out from.`,
+        note: `At the start of each line; negative power flows towards the start. ${FROM_VOLTAGES} ${NO_IMPEDANCE}`,
       };
     case "transformers":
       return {

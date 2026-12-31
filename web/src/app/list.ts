@@ -52,8 +52,10 @@ export function createList(section: HTMLElement, open: (feeder: string) => void)
       failed ? ". Their sizes could not be loaded. Reload the page to try again." : ""}`;
   }
 
-  category.addEventListener("change", drawSubsets);
-  form.addEventListener("input", draw);
+  form.addEventListener("input", (event) => {
+    if (event.target === category) drawSubsets();       // before the list is filtered by them
+    draw();
+  });
   form.addEventListener("submit", (event) => event.preventDefault());
   form.addEventListener("reset", () => queueMicrotask(() => {
     drawSubsets();

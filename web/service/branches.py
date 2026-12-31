@@ -8,6 +8,10 @@ from scipy import sparse
 
 from threephupffm.smartds import _active, _Admittance, _line_parameters, load_smartds, read_network
 
+# A predicted current is left out where a voltage error of 0.00001 pu, about the model's
+# mean error, would change it by more than this many amperes.
+_SENSITIVE = 100
+
 
 class Network(NamedTuple):
     feeder: object
@@ -40,6 +44,8 @@ class Branches:
         self._terminal, self._kv = np.array(self._terminal, int), np.array(self._kv, float)
         self._matrix = sparse.csr_matrix((values, (rows, columns)), shape=(len(self._terminal), feeder.n), dtype=complex)
         self._power = float(net["sn_mva"]) * 1000   # kW per phase at 1 pu
+        self._base = self._power * np.sqrt(3) / self._kv        # A at 1 pu
+        self._sensitive = abs(self._matrix).max(axis=1).toarray().ravel() * self._base * 1e-5 > _SENSITIVE
 
     def _row(self, bus, phase, kv):
         self._terminal.append(self._at.get((bus, phase), -1))
@@ -94,16 +100,17 @@ class Branches:
                         if unit is not None:
                             self._tapped.append((row[phase], unit, k))
 
-    def flows(self, v, state):
-        """Current in A and power in kW into the element; None where there is no voltage."""
+    def flows(self, v, state, predicted=False):
+        """Current in A and power in kW into the element; None where there is no voltage. From
+        predicted voltages also None for fuses and the like, whose impedance is so small
+        that the result would be nothing but the voltage error."""
         current = self._matrix @ v
         if self._tapped and not state.same(self.feeder.saved_state):
             rows, units, ends = np.array(self._tapped).T
             change = self.feeder._stamps(state.tap) - self.feeder._stamps(self.feeder.saved_state.tap)
             np.add.at(current, rows, np.einsum("ij,ij->i", change[units, ends], v[self.feeder.reg_term[units]]))
-        amps = np.abs(current) * self._power * np.sqrt(3) / self._kv
+        amps = np.abs(current) * self._base
         kw = (v[self._terminal] * np.conj(current)).real * self._power
-        return {"amps": self._numbers(amps), "kw": self._numbers(kw)}
-
-    def _numbers(self, values):
-        return [round(float(x), 2) + 0.0 if t >= 0 and np.isfinite(x) else None for x, t in zip(values, self._terminal)]
+        known = (self._terminal >= 0) & ~(predicted & self._sensitive)
+        return {key: [round(float(x), 2) + 0.0 if k and np.isfinite(x) else None for x, k in zip(values, known)]
+                for key, values in (("amps", amps), ("kw", kw))}

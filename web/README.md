@@ -22,8 +22,9 @@ The networks come in three categories:
 
 The model predicts voltages. The predicted currents and powers on the Results
 page are worked out from those voltages, so a small voltage error can become a
-larger current error on a short line. Closed switches are not listed there,
-because they have no impedance to work a current out from. Where the page fell
+larger current error on a short line. Fuses and other lines with almost no
+impedance show the calculated value only: there an error of 0.00001 pu would
+change the current by more than 100 A. Closed switches are not listed. Where the page fell
 back to the exact control loop, nothing was predicted and those columns are
 empty.
 

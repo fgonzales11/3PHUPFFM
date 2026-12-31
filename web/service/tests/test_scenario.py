@@ -31,8 +31,8 @@ def test_exact_values_stand_next_to_the_prediction():
         assert max(gaps) == pytest.approx(part["errMax"], abs=2e-5)
         predicted, exact = part["flows"]["predicted"], part["flows"]["exact"]
         assert len(predicted["amps"]) == len(exact["amps"]) == len(exact["kw"]) > 1000
-        gaps = np.abs(np.subtract(predicted["amps"], exact["amps"]))
-        assert 0 < np.median(gaps) < 2
+        gaps = [abs(a - b) for a, b in zip(predicted["amps"], exact["amps"]) if a is not None]
+        assert 0 < np.median(gaps) < 2 and max(gaps) < 1000
     powers = np.where(f.inj_is_load, 1.3, 0.2) * f.baseline_powers
     settled = settle(f, powers, f.baseline_source)
     assert [t["exact"] for t in r["controls"]["taps"]] == settled.state.tap.tolist()

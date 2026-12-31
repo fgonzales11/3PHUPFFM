@@ -74,3 +74,18 @@ def test_amps_and_kw_agree(name):
             if amps > 5:
                 factors.append(abs(kw) / (kv * amps))
     assert max(factors) < 1.01 and np.median(factors) > 0.85
+
+
+@pytest.mark.parametrize("name", ["p3rhs0_1247--p3rdt836", "syn_50hz_20000_230-400_europe_004"])
+def test_nothing_is_predicted_where_a_tiny_voltage_error_decides(name):
+    """A fuse of 1e-7 ohm turns 0.00001 pu into a million amperes."""
+    v, at = solve(name, "saved")
+    branches = network(name).branches
+    exact, predicted = branches.flows(v, at), branches.flows(v * (1 + 1e-5j), at, predicted=True)
+    hidden = [a is None for a in predicted["amps"]]
+    assert hidden == [k is None for k in predicted["kw"]] and None not in exact["amps"]
+    assert (0 < sum(hidden) < 0.1 * len(hidden)) if name.startswith("p3r") else not any(hidden)
+    # A step of 0.00001 pu at one end of a line that is left
+    rng = np.random.default_rng(1)
+    moved = branches.flows(v + 1e-5 * np.exp(2j * np.pi * rng.random(len(v))), at, predicted=True)
+    assert max(abs(a - b) for a, b in zip(moved["amps"], exact["amps"]) if a is not None) < 700
