@@ -45,7 +45,7 @@ following from the repository root.
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install '.[notebook]'
+python -m pip install '.[notebook,opendss]'
 python -m ipykernel install --sys-prefix --name 3phupffm --display-name 'Python (3PHUPFFM)'
 python -m notebook notebook/getting_started.ipynb
 ```
@@ -60,9 +60,11 @@ unbalanced feeder from scratch: a 12.47 kV trunk, single-phase laterals with
 split-phase service transformers, rooftop PV under volt-var control, and a
 480 V commercial load. It saves the feeder in the loader's table format, runs
 the model, checks the prediction against the exact power-flow solver, and
-sweeps the loading to show the convergence head. A last section adds a voltage
-regulator and a switched capacitor bank and predicts their settled states. Use
-it as a template for converting your own network.
+sweeps the loading to show the convergence head. It then adds a voltage
+regulator and a switched capacitor bank and predicts their settled states. The
+last section converts an unbalanced OpenDSS feeder and compares the prediction
+with OpenDSS. Use that section for your own network. It is the only part that
+needs the `opendss` extra.
 
 ### SMART-DS feeders
 
@@ -77,6 +79,77 @@ The next section lets the feeder's regulators and capacitor banks act and
 compares the predicted settled state with the exact control loop.
 Set `RUN_YEARLY` to `True` for the optional hourly simulation on a synthetic
 load and generation profile.
+
+## Convert your own network
+
+From the root of the repository, with the package installed:
+
+```sh
+python -m networks.converter Master.dss feeder.pkl
+```
+
+or in Python:
+
+```python
+from networks.converter import convert
+from threephupffm.smartds import load_smartds
+
+feeder = load_smartds(convert("Master.dss"))
+```
+
+The file suffix selects the format:
+
+| Source | Files | Phases |
+| --- | --- | --- |
+| OpenDSS script (the main file, usually `Master.dss`) | `.dss` | unbalanced |
+| CYME study saved as SQLite | `.db`, `.sqlite`, `.sqlite3` | unbalanced |
+| PowerFactory DGS export (text) | `.dgs` | unbalanced |
+| multiconductor or SMART-DS network | `.pkl`, `.pickle` | unbalanced |
+| MATPOWER case | `.m`, `.mat` | balanced: loads are split equally |
+| PSS/E RAW, versions 30 to 35 | `.raw` | balanced: loads are split equally |
+
+Unbalanced formats keep the load, impedance and wiring of every phase,
+including buses with one or two phases. The command solves the converted
+network with the exact power-flow solver before writing it, and prints the
+voltage range and unbalance. If the power flow fails it writes nothing, unless
+you pass `--no-check`. `python -m networks.converter --help` lists the options.
+
+Every assumption is printed as a warning, and equipment that cannot be
+represented stops the conversion. In particular:
+
+* Voltage-dependent loads are held at their nominal power, because the model
+  has constant-power loads only.
+* Phase shifts must be multiples of 30 degrees.
+* Voltage-controlled generators are fixed at the power that a balanced power
+  flow gives them. Transmission cases with many of them can fail the check.
+  The model is trained on distribution feeders.
+
+### OpenDSS
+
+OpenDSS scripts are read by OpenDSS itself, which is a separate package:
+
+```sh
+python -m pip install '.[opendss]'
+```
+
+The converter solves the circuit in OpenDSS with constant-power loads and
+compares every phase of the converted network with that solution. Taps,
+capacitor states and the power of generators, PV and storage are taken from it.
+
+These controls stay active, so `predict_settled` can move them:
+
+* Regulators with taps on the second winding, without line-drop compensation or
+  a remote bus.
+* Capacitor controls by voltage.
+* Volt-var inverter controls. The model follows the highest phase voltage at a
+  three-phase inverter, not the average.
+
+Other controls keep the state that OpenDSS found. Node 4 of a bus is read as its
+neutral. The conversion stops at a second source, a transformer with more than
+three windings and any equipment that the model has no equivalent for.
+
+Only convert pickle files and OpenDSS scripts you trust: opening either one runs
+what is in it.
 
 ## Input format
 
@@ -103,7 +176,7 @@ Regulators and switched capacitor banks are read from the same tables:
 
 `predict` takes tap positions and bank states as an input and holds them, at
 their saved values by default. `predict_settled` lets the controls act. To
-export one of your own networks in this format, use
+save tables that you built yourself in this format, use
 `threephupffm.smartds.export_network`.
 
 ## Citation
