@@ -1,0 +1,221 @@
+{
+ "dur": 336.19,
+ "lines": {
+  "o1": {
+   "s": 3.2,
+   "e": 9.664,
+   "cap": "When we picture the power grid, we picture this. Tall towers, long spans, bulk power crossing a continent.",
+   "say": "When we picture the power grid, we picture this. Tall towers, long spans, bulk power crossing a continent."
+  },
+  "o2": {
+   "s": 10.364,
+   "e": 12.625,
+   "cap": "But that isn't the part that reaches your house.",
+   "say": "But that isn't the part that reaches your house."
+  },
+  "o3": {
+   "s": 13.525,
+   "e": 21.717,
+   "cap": "That last stretch is the distribution feeder. Wooden poles, neighborhood transformers, rooftop solar. And it behaves very differently.",
+   "say": "That last stretch is the distribution feeder. Wooden poles, neighborhood transformers, rooftop solar. And it behaves very differently."
+  },
+  "t1": {
+   "s": 22.417,
+   "e": 28.561,
+   "cap": "This is 3PHUPFFM: a foundation model for unbalanced three-phase power flow.",
+   "say": "This is three-phase U P F F M: a foundation model for unbalanced, three-phase power flow."
+  },
+  "w1": {
+   "s": 30.161,
+   "e": 39.036,
+   "cap": "On the big transmission lines, the three phases carry nearly equal load. So engineers can often study one phase, and assume the other two match.",
+   "say": "On the big transmission lines, the three phases carry nearly equal load. So engineers can often study one phase, and assume the other two match."
+  },
+  "w2": {
+   "s": 39.536,
+   "e": 50.181,
+   "cap": "A feeder doesn't allow that shortcut. One street hangs off phase A. The next, off phase B. And rooftop solar pushes power back on some phases, but not on others.",
+   "say": "A feeder doesn't allow that shortcut. One street hangs off phase A. The next, off phase B. And rooftop solar pushes power back on some phases, but not on others."
+  },
+  "w3": {
+   "s": 50.681,
+   "e": 64.015,
+   "cap": "So every conductor has to be solved, with the phases coupled together. That calculation is called unbalanced power flow. And planners run it again and again: for every hour, every load level, every new connection.",
+   "say": "So every conductor has to be solved, with the phases coupled together. That calculation is called unbalanced power flow. And planners run it again and again: for every hour, every load level, every new connection."
+  },
+  "w4": {
+   "s": 64.615,
+   "e": 74.876,
+   "cap": "In May 2026, Microsoft Research introduced GridSFM: a single model, trained across many transmission grids, that can adapt to new ones.",
+   "say": "In May twenty twenty-six, Microsoft Research introduced Grid S F M: a single model, trained across many transmission grids, that can adapt to new ones."
+  },
+  "w5": {
+   "s": 75.276,
+   "e": 80.481,
+   "cap": "3PHUPFFM takes that recipe to the other side of the substation.",
+   "say": "three-phase U P F F M takes that recipe to the other side of the substation."
+  },
+  "b0": {
+   "s": 81.681,
+   "e": 84.241,
+   "cap": "So how was it built? In four steps.",
+   "say": "So how was it built? In four steps."
+  },
+  "b1": {
+   "s": 84.741,
+   "e": 97.605,
+   "cap": "Step one: feeders. Lots of them. The corpus holds more than five thousand distribution feeders, and about a fifth are held back, so the model can be tested on networks it has never seen.",
+   "say": "Step one: feeders. Lots of them. The corpus holds more than five thousand distribution feeders, and about a fifth are held back, so the model can be tested on networks it has never seen."
+  },
+  "b2": {
+   "s": 98.005,
+   "e": 109.739,
+   "cap": "Version 0.4 adds one thousand and twenty synthetic feeders, for thirty-one primary voltage systems around the world, at both 50 and 60 hertz.",
+   "say": "Version zero point four adds one thousand and twenty synthetic feeders, for thirty-one primary voltage systems around the world, at both fifty and sixty hertz."
+  },
+  "b3": {
+   "s": 110.139,
+   "e": 121.296,
+   "cap": "An exact solver labels every case. Ordinary operating points, and cases loaded past the limit on purpose, so the model also learns what failure looks like.",
+   "say": "An exact solver labels every case. Ordinary operating points, and cases loaded past the limit on purpose, so the model also learns what failure looks like."
+  },
+  "b4": {
+   "s": 121.996,
+   "e": 132.279,
+   "cap": "Step two: turn the feeder into a graph. A single bus isn't one point here. Phase A, phase B, phase C, and the neutral each get a node of their own.",
+   "say": "Step two: turn the feeder into a graph. A single bus isn't one point here. Phase A, phase B, phase C, and the neutral each get a node of their own."
+  },
+  "b5": {
+   "s": 132.679,
+   "e": 142.279,
+   "cap": "The edges come straight from the network's admittance matrix. So the coupling between phases, and through every transformer, is part of what the model sees.",
+   "say": "The edges come straight from the network's admittance matrix. So the coupling between phases, and through every transformer, is part of what the model sees."
+  },
+  "b6": {
+   "s": 142.979,
+   "e": 151.235,
+   "cap": "Step three: give it a head start. Two quick solver iterations produce a rough answer, and the network learns only the correction.",
+   "say": "Step three: give it a head start. Two quick solver iterations produce a rough answer, and the network learns only the correction."
+  },
+  "b7": {
+   "s": 151.635,
+   "e": 162.877,
+   "cap": "Eight blocks compute that correction. Attention looks across the whole feeder. Message passing follows the wires. All together, just 2.4 million parameters.",
+   "say": "Eight blocks compute that correction. Attention looks across the whole feeder. Message passing follows the wires. All together, just two point four million parameters."
+  },
+  "b8": {
+   "s": 163.277,
+   "e": 169.635,
+   "cap": "Out come the voltage on every conductor, and the probability that the power flow converges at all.",
+   "say": "Out come the voltage on every conductor, and the probability that the power flow converges at all."
+  },
+  "b9": {
+   "s": 170.335,
+   "e": 180.959,
+   "cap": "Step four: train. The model is graded against the solver's answers, and against Kirchhoff's current law. If the currents at a node don't add up, it pays a penalty.",
+   "say": "Step four: train. The model is graded against the solver's answers, and against Kirkoff's current law. If the currents at a node don't add up, it pays a penalty."
+  },
+  "r1": {
+   "s": 182.159,
+   "e": 186.255,
+   "cap": "So does one set of weights carry over to feeders it has never seen?",
+   "say": "So does one set of weights carry over to feeders it has never seen?"
+  },
+  "r2": {
+   "s": 186.655,
+   "e": 201.737,
+   "cap": "On 119 SMART-DS feeders that played no part in training, the average voltage error was 34 millionths of per unit. On a 120-volt outlet, that's about four thousandths of a volt.",
+   "say": "On one hundred and nineteen Smart D S feeders that played no part in training, the average voltage error was thirty-four millionths of per unit. On a one hundred and twenty volt outlet, that's about four thousandths of a volt."
+  },
+  "r3": {
+   "s": 202.337,
+   "e": 212.151,
+   "cap": "It has limits. The largest, most heavily loaded feeders are still hard. And on feeders this size, a well-tuned exact solver is still faster.",
+   "say": "It has limits. The largest, most heavily loaded feeders are still hard. And on feeders this size, a well-tuned exact solver is still faster."
+  },
+  "r4": {
+   "s": 212.651,
+   "e": 221.717,
+   "cap": "What you get is one model for every feeder, high accuracy for the same number of solver steps, and an early warning when a case won't solve.",
+   "say": "What you get is one model for every feeder, high accuracy for the same number of solver steps, and an early warning when a case won't solve."
+  },
+  "u0": {
+   "s": 222.917,
+   "e": 227.44,
+   "cap": "Here's how to use it. Everything on screen from here is real model output.",
+   "say": "Here's how to use it. Everything on screen from here is real model output."
+  },
+  "u1": {
+   "s": 228.14,
+   "e": 234.327,
+   "cap": "First, predict. Install the package, load the weights from Hugging Face, and point the model at a feeder.",
+   "say": "First, predict. Install the package, load the weights from Hugging Face, and point the model at a feeder."
+  },
+  "u2": {
+   "s": 234.727,
+   "e": 246.929,
+   "cap": "One call returns the voltage on every phase. This network has 1,308 buses, and the prediction lands within one ten-thousandth of per unit of the exact solution, on average.",
+   "say": "One call returns the voltage on every phase. This network has thirteen hundred and eight buses, and the prediction lands within one ten-thousandth of per unit of the exact solution, on average."
+  },
+  "u3": {
+   "s": 247.929,
+   "e": 251.748,
+   "cap": "Second, stress it. Scale up the load, and watch the voltage sag.",
+   "say": "Second, stress it. Scale up the load, and watch the voltage sag."
+  },
+  "u4": {
+   "s": 252.248,
+   "e": 260.611,
+   "cap": "At three and a half times the saved load, the convergence probability drops below one half. The exact solver fails at that same step.",
+   "say": "At three and a half times the saved load, the convergence probability drops below one half. The exact solver fails at that same step."
+  },
+  "u5": {
+   "s": 261.011,
+   "e": 268.136,
+   "cap": "That makes it a useful screen. Near the limit the predicted voltages do drift, so send the close calls to the solver.",
+   "say": "That makes it a useful screen. Near the limit the predicted voltages do drift, so send the close calls to the solver."
+  },
+  "u6": {
+   "s": 269.136,
+   "e": 281.744,
+   "cap": "Third, let the controls act. Voltage regulators step their taps. A capacitor bank switches in. And the lowest voltage on the feeder rises, from 0.975 to 0.991.",
+   "say": "Third, let the controls act. Voltage regulators step their taps. A capacitor bank switches in. And the lowest voltage on the feeder rises, from point nine seven five, to point nine nine one."
+  },
+  "u7": {
+   "s": 282.144,
+   "e": 285.621,
+   "cap": "The settled taps and switches match the exact control loop.",
+   "say": "The settled taps and switches match the exact control loop."
+  },
+  "u8": {
+   "s": 286.621,
+   "e": 295.88,
+   "cap": "Fourth, run a whole day. Step the load and the solar through twenty-four hours, and the evening peak appears as a voltage dip at the far end of the feeder.",
+   "say": "Fourth, run a whole day. Step the load and the solar through twenty-four hours, and the evening peak appears as a voltage dip at the far end of the feeder."
+  },
+  "u9": {
+   "s": 297.08,
+   "e": 311.821,
+   "cap": "And fifth, bring your own network. The converter reads OpenDSS, CIM XML, CYME, PowerFactory, MATPOWER, and PSS/E files, and checks each one with an exact solve before it saves anything.",
+   "say": "And fifth, bring your own network. The converter reads Open D S S, C I M X M L, sime, Power Factory, mat power, and P S S E files, and checks each one with an exact solve before it saves anything."
+  },
+  "c1": {
+   "s": 313.021,
+   "e": 319.507,
+   "cap": "The code, the weights, the notebooks, and the synthetic feeders are all open, under the MIT license.",
+   "say": "The code, the weights, the notebooks, and the synthetic feeders are all open, under the M I T license."
+  },
+  "c2": {
+   "s": 319.907,
+   "e": 325.688,
+   "cap": "Try the demo in your browser, or open the getting-started notebook and build a feeder from scratch.",
+   "say": "Try the demo in your browser, or open the getting-started notebook and build a feeder from scratch."
+  },
+  "c3": {
+   "s": 326.388,
+   "e": 331.188,
+   "cap": "The tall towers have their foundation model. Now the street outside has one, too.",
+   "say": "The tall towers have their foundation model. Now the street outside has one, too."
+  }
+ }
+}

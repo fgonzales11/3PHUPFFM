@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import json
 import mimetypes
+import re
 import sys
 import tarfile
 import threading
@@ -23,6 +24,7 @@ from .server import Handler, make_server, serve
 STEP = 0.05
 _WAITING = 4
 _KEPT = 300          # answers held in memory, compressed
+_RANGE = re.compile(r"bytes=([0-9]{0,15})-([0-9]{0,15})")
 _EMBEDDED = "frame-ancestors https://huggingface.co https://*.hf.space"
 
 
@@ -95,6 +97,18 @@ def _multiple(text, limit):
     return round(whole, 2) if 0 <= value <= limit and abs(value - whole) < 1e-9 else None
 
 
+def _part(wanted, size):
+    """The first and the last byte that a Range header asks for, or None for the whole file.
+    The first comes after the last if the file has none of them."""
+    match = _RANGE.fullmatch(wanted)
+    first, last = match.groups() if match else ("", "")
+    if not first:
+        return (max(size - int(last), 0), size - 1) if last else None
+    if last and int(last) < int(first):
+        return None
+    return int(first), min(int(last or size), size - 1)
+
+
 class SpaceHandler(Handler):
     def do_GET(self):
         address = urlsplit(self.path)
@@ -107,6 +121,15 @@ class SpaceHandler(Handler):
             "Cache-Control", "public, max-age=31536000, immutable" if address.path.startswith("/assets/") else "no-cache")]
         if self.headers.get("If-None-Match", "").removeprefix("W/") == file.tag:
             return self.send_body(304, file.kind, b"", headers)
+        if not file.packed:                 # players ask for parts of a film; Safari plays nothing without them
+            headers.append(("Accept-Ranges", "bytes"))
+            current = self.command == "GET" and self.headers.get("If-Range", file.tag) == file.tag
+            if current and (part := _part(self.headers.get("Range", ""), size := len(file.body))):
+                first, last = part
+                if first > last:
+                    return self.send_body(416, file.kind, b"", [*headers, ("Content-Range", f"bytes */{size}")])
+                return self.send_body(206, file.kind, memoryview(file.body)[first:last + 1],
+                                      [*headers, ("Content-Range", f"bytes {first}-{last}/{size}")])
         self.send_packed(200, file.kind, file.body, headers, file.packed)
 
     do_HEAD = do_GET

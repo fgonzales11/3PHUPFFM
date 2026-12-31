@@ -22,7 +22,7 @@ const { state } = store;
 /** From the list or the Dataset box. A network that is already open keeps its scenario. */
 function choose(name: string) {
   if (name !== state.feeder || state.status === "missing") store.selectFeeder(name);
-  if (state.step === "list") store.setStep("model");
+  if (state.step === "overview" || state.step === "list") store.setStep("model");
 }
 const dataset = createCombobox(get("feeder"), get("feeder-list"), imports.networks, choose);
 const list = createList(get("list"), imports, choose);
@@ -47,6 +47,7 @@ for (const [input, max] of [[load, MAX_LOAD], [solar, MAX_SOLAR]] as const) {
 const steps = [...document.querySelectorAll<HTMLButtonElement>("#steps button")];
 for (const button of steps) button.addEventListener("click", () => store.setStep(button.dataset.step as Step));
 
+const film = get<HTMLVideoElement>("film");
 const phase = get<HTMLFieldSetElement>("phase");
 phase.addEventListener("change", () => {
   const { value } = phase.querySelector<HTMLInputElement>("input:checked")!;
@@ -63,6 +64,7 @@ function element(tag: string, text: string, className = "") {
 function render() {
   const { step, topology } = state;
   document.body.dataset.step = step;
+  if (step !== "overview") film.pause();
   document.body.dataset.status = state.status;
   dataset.set(imports.networks().find((entry) => entry.name === state.feeder) ?? null);
   scenario.value = presetOf(state) ?? "";

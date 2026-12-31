@@ -46,6 +46,10 @@ test("a feeder opens with its topology and base case, without the live model", a
   expect(store.state.result?.load).toBe(1);
 });
 
+test("the overview comes first", () => {
+  expect(createStore(network().fetcher).state.step).toBe("overview");
+});
+
 test("a preset is read from its file", async () => {
   const { api, files, store } = await ready();
   store.setScenario(1.3, 0.2);

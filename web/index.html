@@ -21,6 +21,7 @@
     </header>
     <nav aria-label="Pages">
       <ol id="steps">
+        <li><button type="button" data-step="overview"><b><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0v12l10-6z" /></svg></b><span>Overview<small>Watch the introduction</small></span></button></li>
         <li><button type="button" data-step="list"><b>1</b><span>Network Model List<small>Find and open a network</small></span></button></li>
         <li><button type="button" data-step="model"><b>2</b><span>Network Model Viewer<small>Topology, equipment and loads</small></span></button></li>
         <li><button type="button" data-step="flow"><b>3</b><span>Power Flow<small>Predicted voltages and accuracy</small></span></button></li>
@@ -29,6 +30,16 @@
       </ol>
     </nav>
     <main>
+      <section id="overview" aria-labelledby="overview-title">
+        <h2 id="overview-title">How 3PHUPFFM was built and how to use it</h2>
+        <p>
+          3PHUPFFM is a foundation model that predicts the voltage on every phase of a distribution network. The video explains
+          why it was built, how well it works and how to run it on a network of your own.
+        </p>
+        <video id="film" controls playsinline preload="metadata" width="1920" height="1080" src="/src/app/overview/film.mp4" poster="/src/app/overview/poster.jpg" aria-labelledby="overview-title">
+          <track kind="subtitles" srclang="en" label="English" src="/src/app/overview/film.vtt" default />
+        </video>
+      </section>
       <section id="list" aria-label="Network Model List">
         <details class="import">
           <summary>Import network</summary>

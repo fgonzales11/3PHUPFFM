@@ -1,5 +1,6 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { handleApi } from "./api.ts";
+import { sendPart } from "./film.ts";
 import { createQueue } from "./queue.ts";
 
 const PORT = 8080;
@@ -14,7 +15,8 @@ const MAX_WAITING = 4;
 
 /** The gateway: checks and limits every request, and is itself never cached. */
 export default {
-  fetch(request, env, ctx) {
+  async fetch(request, env, ctx) {
+    if (!new URL(request.url).pathname.startsWith("/api/")) return sendPart(request, await env.ASSETS.fetch(request));
     return handleApi(request, {
       allow: async (key) => (await env.LIMITER.limit({ key })).success,
       compute: (path, body) => body === undefined

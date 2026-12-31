@@ -15,6 +15,7 @@ from service.space import Busy, Queue, make_space
 
 SMALL = "p3rhs1_1247--p3rdt1205"
 FILES = {"index.html.gz": b"<h1>page</h1>", "assets/app-1.js.gz": b"let a", "assets/font.woff2": b"\0font",
+         "assets/film.mp4": b"0123456789",
          "feeders/index.json.gz": b"{}", "_headers.gz": b"/*\n  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'\n  X-Content-Type-Options: nosniff\n"}
 
 
@@ -55,6 +56,29 @@ def test_the_page_and_its_files(space):
     assert send(space, "GET", "/feeders/index.json", If_None_Match=tag)[0].status == 304
     answer, body = send(space, "HEAD", "/")
     assert answer.status == 200 and body == b""
+
+
+@pytest.mark.parametrize("wanted, sent, part", [
+    ("bytes=0-", "0-9", b"0123456789"), ("bytes=2-4", "2-4", b"234"), ("bytes=7-99", "7-9", b"789"), ("bytes=-3", "7-9", b"789"),
+    ("bytes=-99", "0-9", b"0123456789")])
+def test_part_of_a_film(space, wanted, sent, part):
+    answer, body = send(space, "GET", "/assets/film.mp4", Range=wanted)
+    assert answer.status == 206 and body == part and answer.headers["Content-Range"] == f"bytes {sent}/10"
+    assert answer.headers["Content-Type"] == "video/mp4" and answer.headers["Content-Length"] == str(len(part))
+
+
+def test_when_a_film_is_sent_whole(space):
+    answer, body = send(space, "GET", "/assets/film.mp4")
+    assert answer.status == 200 and body == b"0123456789" and answer.headers["Accept-Ranges"] == "bytes"
+    for wanted in ("bytes=4-2", "bytes=-", "bytes=1-2,4-5", "bytes=a-b", "lines=1-2"):
+        assert send(space, "GET", "/assets/film.mp4", Range=wanted)[0].status == 200
+    assert send(space, "GET", "/assets/film.mp4", Range="bytes=2-4", If_Range='"older"')[0].status == 200
+    assert send(space, "GET", "/assets/film.mp4", Range="bytes=2-4", If_Range=answer.headers["ETag"])[0].status == 206
+    for wanted in ("bytes=10-", "bytes=-0"):
+        answer, body = send(space, "GET", "/assets/film.mp4", Range=wanted)
+        assert answer.status == 416 and body == b"" and answer.headers["Content-Range"] == "bytes */10"
+    answer, body = send(space, "GET", "/assets/app-1.js", Range="bytes=0-1", Accept_Encoding="gzip")
+    assert answer.status == 200 and gzip.decompress(body) == b"let a" and answer.headers["Accept-Ranges"] is None
 
 
 @pytest.mark.parametrize("path", ["/_headers", "/../server.py", "/%2e%2e/etc/passwd", "/feeders", "/health", f"/scenario/{SMALL}/1.00/1.00"])
