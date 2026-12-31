@@ -30,7 +30,8 @@ def _equal(a, b):
         torch.equal(a[k], b[k]) if torch.is_tensor(a[k]) else a[k] == b[k] for k in a)
 
 
-def run(model, feeder, load, solar):
+def run(model, network, load, solar):
+    feeder, branches, _ = network
     model = _Reuse(model)
     powers = np.where(feeder.inj_is_load, load, solar) * feeder.baseline_powers
     source, terminal = feeder.baseline_source, feeder.buses["bus_terminal"][feeder.buses["bus_phase"] > 0]
@@ -39,31 +40,38 @@ def run(model, feeder, load, solar):
         exact, _, converged, _ = cci_solve(feeder, out["V"], powers)
         if not converged:
             exact, _, converged, _ = cci_solve(feeder, feeder.base_voltage(source), powers)
-        controls = _controls(model, feeder, powers, source, terminal, converged)
+        controls = _controls(model, feeder, branches, powers, source, terminal, converged)
     result = {"feeder": feeder.name, "load": load, "solar": solar, "pConverge": round(out["p_converge"], 5),
-              "converged": bool(converged), "vm": [None] * len(terminal), **_errors()}
+              "converged": bool(converged), "vm": [None] * len(terminal), "exactVm": [None] * len(terminal), "flows": None, **_errors()}
     if converged:
-        result.update(vm=_magnitudes(out["V"], terminal), **_errors(out["V"], exact, terminal))
+        result.update(vm=_magnitudes(out["V"], terminal), exactVm=_magnitudes(exact, terminal), **_errors(out["V"], exact, terminal),
+                      flows={"predicted": branches.flows(out["V"], feeder.saved_state),
+                             "exact": branches.flows(exact, feeder.saved_state)})
     return {**result, "controls": controls}
 
 
-def _controls(model, feeder, powers, source, terminal, converged):
+def _controls(model, feeder, branches, powers, source, terminal, converged):
     """Where the regulators and capacitor banks end up. Without a converged exact control
     loop there is nothing to compare with, and nothing is reported."""
     saved = feeder.saved_state
     exact = settle(feeder, powers, source) if converged else None
     if exact is None or not exact.converged:
-        return {"taps": [{"before": int(t), "after": None} for t in saved.tap],
-                "banks": [{"before": bool(c), "after": None} for c in saved.cap],
-                "vm": [None] * len(terminal), "settled": False, "exactLoop": False, "matchesExact": None, **_errors()}
+        return {"taps": [{"before": int(t), "after": None, "exact": None} for t in saved.tap],
+                "banks": [{"before": bool(c), "after": None, "exact": None} for c in saved.cap],
+                "vm": [None] * len(terminal), "exactVm": [None] * len(terminal), "flows": None, "settled": False, "exactLoop": False, "matchesExact": None, **_errors()}
     out = predict_settled(model, feeder, powers, source)
     settled = bool(out["settled"])
     agrees = settled == exact.settled and bool(out["state"].same(exact.state))
     comparable = settled or exact.settled
     errors = _errors(out["V"], exact.voltage, terminal) if comparable and not out["exact"] else _errors()
-    return {"taps": [{"before": int(a), "after": int(b)} for a, b in zip(saved.tap, out["state"].tap)],
-            "banks": [{"before": bool(a), "after": bool(b)} for a, b in zip(saved.cap, out["state"].cap)],
-            "vm": _magnitudes(out["V"], terminal), "settled": settled, "exactLoop": bool(out["exact"]),
+    flows = {"predicted": None if out["exact"] else branches.flows(out["V"], out["state"]),
+             "exact": branches.flows(exact.voltage, exact.state)}
+    return {"taps": [{"before": int(a), "after": int(b), "exact": int(c)}
+                     for a, b, c in zip(saved.tap, out["state"].tap, exact.state.tap)],
+            "banks": [{"before": bool(a), "after": bool(b), "exact": bool(c)}
+                      for a, b, c in zip(saved.cap, out["state"].cap, exact.state.cap)],
+            "vm": _magnitudes(out["V"], terminal), "exactVm": _magnitudes(exact.voltage, terminal), "flows": flows,
+            "settled": settled, "exactLoop": bool(out["exact"]),
             "matchesExact": agrees if comparable else None, **errors}
 
 

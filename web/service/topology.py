@@ -8,12 +8,13 @@ import numpy as np
 from threephupffm.physics import cci_solve
 
 
-def build_topology(entry, feeder, net):
+def build_topology(entry, network):
+    feeder, branches, net = network
     split, supply = _split_services(net)
     buses = _buses(entry, feeder, net, split)
-    devices = [*_transformers(net, feeder), *_injections(net), *_banks(net, feeder), _source(net)]
+    devices = [*_transformers(net, feeder, branches), *_injections(net), *_banks(net, feeder), _source(net)]
     by_phase, kinds = _load_by_phase(net, supply), [d["kind"] for d in devices]
-    lines = _lines(entry, net)
+    lines = _lines(entry, net, branches)
     kw = feeder.baseline_powers.real * net["sn_mva"] * 1000
     return {
         "name": entry.name, "label": entry.label, "geographic": entry.geographic, "hz": float(net["f_hz"]),
@@ -151,7 +152,7 @@ def _connected(net, x, y):
     return ({k: placed.get(k, (x[k], y[k]))[0] for k in x}, {k: placed.get(k, (x[k], y[k]))[1] for k in y})
 
 
-def _lines(entry, net):
+def _lines(entry, net, branches):
     route = {}
     if entry.geographic and "line_geo" in net:
         for index, coords in net["line_geo"]["coords"].groupby(level=0).first().items():
@@ -159,7 +160,7 @@ def _lines(entry, net):
     lines = [{
         "name": str(rows["name"].iloc[0]), "from": int(rows["from_bus"].iloc[0]), "to": int(rows["to_bus"].iloc[0]),
         "phases": _phases(rows["from_phase"]), "km": round(float(rows["length_km"].iloc[0]), 5),
-        "path": route.get(index, []),
+        "path": route.get(index, []), "row": branches.first["line", index],
     } for index, rows in _active(net["line"]).groupby(level=0, sort=False)]
     switch = net["switch"]
     closed = switch[(switch["et"] == "b") & switch["closed"].astype(bool)]
@@ -172,7 +173,7 @@ def _lines(entry, net):
     return lines + [{**s, "phases": _phases(s["phases"])} for s in joined.values()]
 
 
-def _transformers(net, feeder):
+def _transformers(net, feeder, branches):
     units = [tuple(map(int, row)) for row in feeder.reg_row]
     controlled, kv = {index for index, _, _ in units}, net["bus"]["vn_kv"].groupby(level=0).first()
     ends = {}
@@ -183,7 +184,7 @@ def _transformers(net, feeder):
         primary = rows[rows["bus"] == order[0]]
         yield {"kind": "transformer", "name": str(rows["name"].iloc[0]), "bus": int(order[0]), "to": int(order[-1]),
                "phases": _phases(primary["from_phase"], primary["to_phase"]),
-               "kva": _kw(primary["sn_mva"].sum() * 1000)}
+               "kva": _kw(primary["sn_mva"].sum() * 1000), "row": branches.first["transformer", index]}
     for index, bus, circuit in units:
         row = net["trafo1ph"].loc[[(index, bus, circuit)]].iloc[0]
         yield {"kind": "regulator", "name": str(row["name"]), "bus": bus,

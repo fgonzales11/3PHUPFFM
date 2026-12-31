@@ -10,26 +10,27 @@ import signal
 import sys
 import threading
 import traceback
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from threephupffm.model import ThreePhaseUPFFM
-from threephupffm.smartds import load_smartds
 
+from .branches import load_network
 from .registry import CHECKPOINT, FEEDERS, MAX_LOAD, MAX_SOLAR
 from .scenario import run
 
 _NUMBER = re.compile(r"\d{1,2}\.\d\d")
+_KEPT = 40           # networks held in memory
 
 
 def make_server(port, host="127.0.0.1"):
     """The model is loaded before the port opens, so an answer from /health means ready."""
-    model, feeders, lock = ThreePhaseUPFFM.load(CHECKPOINT)[0], {}, threading.Lock()
+    model, lock = ThreePhaseUPFFM.load(CHECKPOINT)[0], threading.Lock()
+    network = lru_cache(_KEPT)(lambda name: load_network(FEEDERS[name].path))
 
     def scenario(name, load, solar):
         with lock:
-            if name not in feeders:
-                feeders[name] = load_smartds(FEEDERS[name].path)
-            return run(model, feeders[name], load, solar)
+            return run(model, network(name), load, solar)
 
     def answer(path):
         parts = path.split("?")[0].split("/")[1:]

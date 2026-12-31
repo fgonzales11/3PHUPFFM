@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 from urllib.request import urlopen
 
 import pytest
-from viewer_helpers import MODEL, feeder, same
+from viewer_helpers import MODEL, network, same
 
 from service.scenario import run
 from service.server import make_server
@@ -33,7 +33,7 @@ def test_health(base_url):
 
 
 def test_scenario_over_http(base_url):
-    assert same(get(f"{base_url}/scenario/{SMALL}/1.30/0.20"), run(MODEL, feeder(SMALL), 1.3, 0.2))
+    assert same(get(f"{base_url}/scenario/{SMALL}/1.30/0.20"), run(MODEL, network(SMALL), 1.3, 0.2))
 
 
 @pytest.mark.parametrize("path, status", [
@@ -58,7 +58,7 @@ def test_concurrent_requests_agree(base_url):
     with ThreadPoolExecutor(4) as pool:
         answers = list(pool.map(lambda x: get(f"{base_url}/scenario/{SMALL}/{x:.2f}/1.00"), loads))
     assert [a["load"] for a in answers] == loads
-    assert same(answers, [run(MODEL, feeder(SMALL), x, 1.0) for x in loads])
+    assert same(answers, [run(MODEL, network(SMALL), x, 1.0) for x in loads])
 
 
 def test_failure_is_a_plain_500(base_url, monkeypatch):

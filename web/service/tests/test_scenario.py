@@ -2,9 +2,8 @@ import json
 
 import numpy as np
 import pytest
-from viewer_helpers import MODEL, feeder, result, same, topology
+from viewer_helpers import MODEL, NAMES, feeder, network, result, same, topology
 
-from service.registry import FEEDERS
 from service.scenario import run
 from threephupffm.inference import predict, predict_settled
 from threephupffm.physics import settle
@@ -12,7 +11,7 @@ from threephupffm.physics import settle
 ALARM = "p3rhs1_1247--p3rdt1194"
 
 
-@pytest.mark.parametrize("name", FEEDERS)
+@pytest.mark.parametrize("name", NAMES)
 def test_matches_package(name):
     r, f = result(name, 1.3, 0.2), feeder(name)
     powers = np.where(f.inj_is_load, 1.3, 0.2) * f.baseline_powers
@@ -22,6 +21,23 @@ def test_matches_package(name):
         assert got is None if t < 0 else got == pytest.approx(abs(expected["V"][t]), abs=1e-5)
     assert r["pConverge"] == pytest.approx(expected["p_converge"], abs=1e-4)
     assert r["converged"] and r["errMax"] < 0.005
+
+
+def test_exact_values_stand_next_to_the_prediction():
+    name = "p3rhs0_1247--p3rdt836"
+    r, f = result(name, 1.3, 0.2), feeder(name)
+    for part in (r, r["controls"]):
+        gaps = [abs(a - b) for a, b in zip(part["vm"], part["exactVm"], strict=True) if a is not None]
+        assert max(gaps) == pytest.approx(part["errMax"], abs=2e-5)
+        predicted, exact = part["flows"]["predicted"], part["flows"]["exact"]
+        assert len(predicted["amps"]) == len(exact["amps"]) == len(exact["kw"]) > 1000
+        gaps = np.abs(np.subtract(predicted["amps"], exact["amps"]))
+        assert 0 < np.median(gaps) < 2
+    powers = np.where(f.inj_is_load, 1.3, 0.2) * f.baseline_powers
+    settled = settle(f, powers, f.baseline_source)
+    assert [t["exact"] for t in r["controls"]["taps"]] == settled.state.tap.tolist()
+    assert [b["exact"] for b in r["controls"]["banks"]] == settled.state.cap.tolist()
+    assert r["flows"]["exact"] != r["controls"]["flows"]["exact"]
 
 
 def test_rows_match_topology():
@@ -37,6 +53,8 @@ def test_beyond_limit_is_valid_json():
     assert r["controls"]["errMean"] is None and r["controls"]["errMax"] is None
     assert set(r["controls"]["vm"]) == {None} and r["controls"]["matchesExact"] is None
     assert not r["controls"]["settled"]
+    assert set(r["exactVm"]) == {None} and r["flows"] is None and r["controls"]["flows"] is None
+    assert all(b["exact"] is None for b in r["controls"]["banks"])
     assert all(b["after"] is None for b in r["controls"]["banks"])
 
 
@@ -44,6 +62,7 @@ def test_disagreement_keeps_voltages():
     r = result(ALARM, 0.4, 1)
     assert r["converged"] and r["pConverge"] < 0.5 and r["errMax"] is not None and r["controls"]["exactLoop"]
     assert r["controls"]["errMean"] is None and r["controls"]["errMax"] is None     # exact, not predicted
+    assert r["controls"]["flows"]["predicted"] is None and r["controls"]["flows"]["exact"]
 
 
 def test_controls_act():
@@ -80,7 +99,7 @@ def test_model_runs_once_per_input(name, load):
             return MODEL(batch)
 
     counting, f = Counting(), feeder(name)
-    assert same(run(counting, f, load, 1.0), result(name, load, 1.0))
+    assert same(run(counting, network(name), load, 1.0), result(name, load, 1.0))
     assert len(counting.batches) == 2           # at the saved and at the settled control state
 
     powers = np.where(f.inj_is_load, load, 1.0) * f.baseline_powers

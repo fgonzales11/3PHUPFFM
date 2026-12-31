@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 import pytest
-from viewer_helpers import feeder, network, topology
+from viewer_helpers import NAMES, feeder, network, topology
 
 from service.registry import FEEDERS
 from service.topology import build_topology
@@ -12,7 +12,7 @@ EUROPE = "syn_50hz_20000_230-400_europe_000"
 US = "syn_60hz_12470y7200_277-480_us_commercial_000"
 
 
-@pytest.mark.parametrize("name", FEEDERS)
+@pytest.mark.parametrize("name", NAMES)
 def test_topology_is_complete(name):
     t = topology(name)
     json.dumps(t, allow_nan=False)
@@ -24,10 +24,10 @@ def test_topology_is_complete(name):
     assert rows == list(range(len(rows)))
 
 
-@pytest.mark.parametrize("name", FEEDERS)
+@pytest.mark.parametrize("name", NAMES)
 def test_totals_match_the_network(name):
     t, f = topology(name), feeder(name)
-    kw = f.baseline_powers.real * network(name)["sn_mva"] * 1000
+    kw = f.baseline_powers.real * network(name).tables["sn_mva"] * 1000
     assert t["totals"]["loadKw"] == pytest.approx(kw[f.inj_is_load].sum(), abs=0.1)
     assert t["totals"]["pvKw"] == pytest.approx(-kw[~f.inj_is_load].sum(), abs=0.1)
     assert sum(t["totals"]["loadKwByPhase"]) == pytest.approx(t["totals"]["loadKw"], abs=0.1)
@@ -73,12 +73,12 @@ def test_load_by_phase_agrees_with_the_power_flow():
     powers = np.where(f.inj_is_load, 1.0, 0.0) * f.baseline_powers
     v, _, converged, _ = cci_solve(f, f.base_voltage(f.baseline_source), powers)
     assert converged
-    supplied = (v * np.conj(f.y @ v)).real * network(name)["sn_mva"] * 1000
+    supplied = (v * np.conj(f.y @ v)).real * network(name).tables["sn_mva"] * 1000
     by_phase = supplied[f.fixed[f.src_pos]]             # source terminals, phases A to C
     assert t["totals"]["loadKwByPhase"] == pytest.approx(by_phase.tolist(), rel=0.08)
 
 
-@pytest.mark.parametrize("name", [e.name for e in FEEDERS.values() if not e.geographic])
+@pytest.mark.parametrize("name", [name for name in NAMES if not FEEDERS[name].geographic])
 def test_synthetic_feeders_are_drawn_connected(name):
     t = topology(name)
     at = {b["id"]: b for b in t["buses"]}
@@ -89,14 +89,14 @@ def test_synthetic_feeders_are_drawn_connected(name):
     assert max(drawn(d["bus"], d["to"]) for d in t["devices"] if "to" in d) < 1e-4
     assert max((drawn(s["from"], s["to"]) for s in t["lines"] if s["km"] == 0), default=0) < 1e-4
     # Lines are stated along a street grid: 1 to 1.41 times the straight distance. The
-    # generator lengthens very short ones to 20 m, hence the median.
-    ratio = [drawn(s["from"], s["to"]) / s["km"] for s in t["lines"] if at[s["from"]]["kv"] >= 1 and s["km"] > 0]
+    # generator lengthens very short ones to 20 m.
+    ratio = [drawn(s["from"], s["to"]) / s["km"] for s in t["lines"] if at[s["from"]]["kv"] >= 1 and s["km"] > 0.021]
     assert 0.65 < np.median(ratio) < 1.05
 
 
 def test_routes_are_optional():
     name = "p3rhs1_1247--p3rdt1205"
-    net = {key: table for key, table in network(name).items() if key != "line_geo"}
-    lines = build_topology(FEEDERS[name], feeder(name), net)["lines"]
+    tables = {key: table for key, table in network(name).tables.items() if key != "line_geo"}
+    lines = build_topology(FEEDERS[name], network(name)._replace(tables=tables))["lines"]
     assert [s["name"] for s in lines] == [s["name"] for s in topology(name)["lines"]]
     assert all(s["path"] == [] for s in lines)
