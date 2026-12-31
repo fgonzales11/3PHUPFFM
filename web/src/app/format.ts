@@ -1,4 +1,4 @@
-import { isImport } from "../shared/scenario.ts";
+import { FEEDERS, isImport } from "../shared/scenario.ts";
 import type { Bus, Device, Line, ScenarioResult, Topology } from "../shared/types.ts";
 import type { Phase, State } from "./store.ts";
 
@@ -139,6 +139,7 @@ export function notices(state: State): string[] {
   if (step === "list") return list;
   if (step === "model") {
     if (isImport(state.feeder)) return [...list, ...importNotices(topology)];
+    if (IEEE.has(state.feeder)) return [...list, ...ieeeNotices(topology)];
     list.push(topology.geographic
       ? "SMART-DS is a synthetic dataset placed on real streets. It is not a utility's network."
       : "Synthetic feeder without a real location. The streets and buildings are invented, for context only.");
@@ -149,11 +150,21 @@ export function notices(state: State): string[] {
   return [...list, ...(step === "flow" ? flowNotices(result) : controlNotices(topology, result))];
 }
 
+const IEEE = new Set(FEEDERS.filter((feeder) => feeder.subset === "IEEE test feeders").map((feeder) => feeder.name));
+const ALL_PV = "Every generator is listed as PV and follows the solar slider.";
+
+function ieeeNotices({ totals }: Topology): string[] {
+  return [
+    "Published IEEE test feeder without a real location. The streets and buildings are invented, for context only.",
+    ...(totals.pv ? [ALL_PV] : []),
+  ];
+}
+
 function importNotices({ geographic, totals }: Topology): string[] {
   return [
     "3PHUPFFM can be less accurate on networks unlike those it was trained on. The Results page shows the difference from the exact solver.",
     ...(geographic ? [] : ["The file gives no longitude and latitude, so the map is not to scale."]),
-    ...(totals.pv ? ["Every generator is listed as PV and follows the solar slider."] : []),
+    ...(totals.pv ? [ALL_PV] : []),
   ];
 }
 

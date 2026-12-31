@@ -87,6 +87,8 @@ def test_synthetic_feeders_are_drawn_connected(name):
         return np.hypot(at[a]["x"] - at[b]["x"], at[a]["y"] - at[b]["y"])
 
     assert max(drawn(d["bus"], d["to"]) for d in t["devices"] if "to" in d) < 1e-4
+    if FEEDERS[name].subset == "IEEE test feeders":         # drawn as published
+        return
     assert max((drawn(s["from"], s["to"]) for s in t["lines"] if s["km"] == 0), default=0) < 1e-4
     # Lines are stated along a street grid: 1 to 1.41 times the straight distance. The
     # generator lengthens very short ones to 20 m, hence the median.

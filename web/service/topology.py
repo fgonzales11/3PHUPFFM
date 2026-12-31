@@ -122,11 +122,12 @@ def _buses(entry, feeder, net, split):
 
 
 def _connected(net, x, y):
-    """Positions in km with every switch and transformer at one place. The generator scales
+    """Positions in km with every closed switch and transformer at one place. The generator scales
     only its medium-voltage buses to km, so what they feed is moved to them, walking from
     the source; a low-voltage bus keeps its offset from its transformer."""
     kv = net["bus"]["vn_kv"].groupby(level=0).first()
     line, switch = _active(net["line"]), net["switch"]
+    switch = switch[switch["closed"].astype(bool)]         # an open tie joins two places that lie apart
     neighbours = defaultdict(set)
     for joint, pairs in (
             (False, zip(line["from_bus"], line["to_bus"])),

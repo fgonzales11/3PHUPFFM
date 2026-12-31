@@ -5,7 +5,7 @@ import { FEEDERS } from "../src/shared/scenario.ts";
 const names = (rows: { name: string }[]) => rows.map((row) => row.name);
 
 describe("searchFeeders", () => {
-  test("nothing typed lists all", () => expect(searchFeeders("  ")).toHaveLength(1031));
+  test("nothing typed lists all", () => expect(searchFeeders("  ")).toHaveLength(1034));
   test("every word has to occur, in any field and case", () => {
     expect(names(searchFeeders("SMART rdt836"))).toEqual(["p3rhs0_1247--p3rdt836"]);
     const europe = searchFeeders("europe 20 kv");

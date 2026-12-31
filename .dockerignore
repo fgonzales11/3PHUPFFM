@@ -10,5 +10,6 @@
 !web/service/*.py
 !web/service/requirements.txt
 !networks/examples/*.pkl
+!networks/ieee/*.pkl
 !networks/synthetic_v06/*.pkl
 !networks/converter/*.py
