@@ -12,6 +12,8 @@ json.dump(dict(dur=DUR, lines=tl), open('data/timeline.json', 'w'), indent=1)
 
 # captions: sentences packed into at most two short lines, timed by length
 def ts(x): h, r = divmod(x, 3600); m, s = divmod(r, 60); return f'{int(h):02d}:{int(m):02d}:{int(s):02d},{int(round((s%1)*1000))%1000:03d}'
+# one line each: a second line would hide the demo's address while the player shows its controls
+SINGLE = {'c2': ['Try the demo in your browser,', 'or open the getting-started notebook', 'and build a feeder from scratch.']}
 srt = []
 for id, l in tl.items():
     words = l['cap'].split(); chunks = [[]]
@@ -20,6 +22,7 @@ for id, l in tl.items():
         if len(cur)+len(w) > 78 or (len(cur) > 42 and re.search(r'[.?:]$', cur)): chunks.append([])
         chunks[-1].append(w)
     if len(chunks) > 1 and len(' '.join(chunks[-1])) < 14: last = chunks.pop(); chunks[-1] += last
+    if id in SINGLE: chunks = [c.split() for c in SINGLE[id]]; assert sum(chunks, []) == words
     tot = sum(len(' '.join(c)) for c in chunks); s = l['s']
     for c in chunks:
         c = ' '.join(c); e = s+(l['e']-l['s'])*len(c)/tot

@@ -336,19 +336,22 @@ and the synthetic feeders are all open,
 under the MIT license.
 
 71
-00:05:19,907 --> 00:05:24,508
-Try the demo in your browser, or open
-the getting-started notebook and build a
+00:05:19,907 --> 00:05:21,635
+Try the demo in your browser,
 
 72
-00:05:24,508 --> 00:05:25,688
-feeder from scratch.
+00:05:21,635 --> 00:05:23,781
+or open the getting-started notebook
 
 73
+00:05:23,781 --> 00:05:25,688
+and build a feeder from scratch.
+
+74
 00:05:26,388 --> 00:05:29,028
 The tall towers have
 their foundation model.
 
-74
+75
 00:05:29,028 --> 00:05:31,188
 Now the street outside has one, too.
