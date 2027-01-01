@@ -10,21 +10,27 @@ import { bus, diverged, result, topology } from "./fixtures.ts";
 const BLOCK = 100, WIDTH = 10, SET_BACK = 6, HEIGHT = 9, CENTRE: [number, number] = [500, -500];
 const STREETS = [-400, -300, -200, -100, 0, 100, 200, 300, 400];
 
-/** A tile of square blocks, with one building in each, in the basemap's own format. */
-function town(): Ground {
-  const ground = createGround(), unit = (metres: number) => Math.round(metres * 16);
+/** Tiles of square blocks, with one building in each, in the basemap's own format. */
+function town(...tiles: [number, number][]): Ground {
+  const ground = createGround();
+  for (const [tx, ty] of tiles) addTile(ground, tx, ty);
+  return ground;
+}
+
+function addTile(ground: Ground, tx: number, ty: number) {
+  const unit = (metres: number) => Math.round(metres * 16);
   const op: number[] = [], oa: number[] = [], oi: number[] = [];
   for (const across of [false, true]) for (const middle of STREETS)
-    for (let along = -450; along <= 450; along += 10) {
+    for (let along = -500; along <= 500; along += 10) {
       const n = op.length / 4;
       for (const side of [-1, 1]) {
         const off = middle + (side * WIDTH) / 2;
-        op.push(unit(across ? off : along), 0, unit(across ? along : off), (along + 450) * 4);
+        op.push(unit(across ? off : along), 0, unit(across ? along : off), (along + 500) * 4);
         oa.push(30, side < 0 ? 0 : 255, 50, 0);
       }
-      if (along < 450) oi.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+      if (along < 500) oi.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
     }
-  ground.addGround(0, 0, { op: new Int16Array(op), oa: new Uint8Array(oa), oi: new Uint16Array(oi) });
+  ground.addGround(tx, ty, { op: new Int16Array(op), oa: new Uint8Array(oa), oi: new Uint16Array(oi) });
   const p: number[] = [], i: number[] = [];
   for (const x of STREETS.slice(0, -1)) for (const z of STREETS.slice(0, -1)) {
     const inset = WIDTH / 2 + SET_BACK, n = p.length / 4, [x0, x1, z0, z1] = [x + inset, x + BLOCK - inset, z + inset, z + BLOCK - inset];
@@ -32,8 +38,7 @@ function town(): Ground {
     for (let k = 0; k < 4; k++) i.push(n + k, n + ((k + 1) % 4), n + k + 4, n + ((k + 1) % 4), n + ((k + 1) % 4) + 4, n + k + 4);
     i.push(n + 4, n + 5, n + 6, n + 4, n + 6, n + 7);
   }
-  ground.addBuildings(0, 0, { p: new Int16Array(p), i: new Uint16Array(i) });
-  return ground;
+  ground.addBuildings(tx, ty, { p: new Int16Array(p), i: new Uint16Array(i) });
 }
 
 /** A source and a street of poles, each with a transformer's low side that supplies two customers of their own. */
@@ -52,7 +57,7 @@ function feeder(poles: number): Topology {
 
 let ground: Ground, spots: Spot[];
 beforeAll(() => {
-  ground = town();
+  ground = town([0, 0]);
   spots = findSpots(ground, ...CENTRE, 400);
 });
 
@@ -87,6 +92,17 @@ describe("poles and loads", () => {
       expect(toStreet).toBeLessThan(WIDTH / 2 + 4);
       for (const { to } of spot.links) expect(ground.firstWall(spot.x, spot.z, spots[to]!.x, spots[to]!.z)).toBeNull();
     }
+  });
+
+  test("the order in which tiles arrive changes nothing", () => {
+    const place = (...tiles: [number, number][]) => {
+      const ground = town(...tiles), spots = findSpots(ground, 1000, -1000, 700);
+      return { spots, layout: layOut(group(feeder(40)), spots, ground, 1000, -1000) };
+    };
+    const wanted = place([0, 0], [0, 1], [1, 0], [1, 1]);
+    expect(wanted.layout).not.toBeNull();
+    expect(place([1, 1], [0, 1], [1, 0], [0, 0])).toEqual(wanted);
+    expect(place([1, 0], [1, 1], [0, 0], [0, 1])).toEqual(wanted);
   });
 
   test("a network follows the streets, each load on the side of a building", () => {

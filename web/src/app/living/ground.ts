@@ -20,7 +20,7 @@ export type Ground = ReturnType<typeof createGround>;
 
 export function createGround() {
   const cells = new Map<string, Uint8Array>();
-  const roads: Road[] = [];
+  const streets: { tx: number; ty: number; roads: Road[] }[] = [];
   const walls: number[] = [];                         // six numbers each: x0, z0, x1, z1, foot, top
   const wallsIn = new Map<number, number[]>();
   const key = (x: number, z: number) => (Math.floor(x / CELL) + 32768) * 65536 + Math.floor(z / CELL) + 32768;
@@ -33,12 +33,15 @@ export function createGround() {
 
   /** Ground tile (tx, ty): kilometres to the east and to the north. */
   function addGround(tx: number, ty: number, s: Sections) {
-    const grid = raster(tx, ty);
+    const grid = raster(tx, ty), roads: Road[] = [];
     for (const layer of ["o", "w"]) {
       const [p, a, i] = [s[`${layer}p`], s[`${layer}a`], s[`${layer}i`]];
       if (p && a && i) fill(grid, p, i, (v) => (ROAD_KINDS.has(a[v * 4]!) ? ROAD : WATER_KINDS.has(a[v * 4]!) ? WATER : 0));
     }
     readRoads(s, tx * TILE + TILE / 2, -(ty * TILE + TILE / 2), roads);
+    // By place, since tiles arrive in any order and poles are placed street after street.
+    streets.push({ tx, ty, roads });
+    streets.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
   }
 
   function addBuildings(tx: number, ty: number, s: Sections) {
@@ -123,7 +126,7 @@ export function createGround() {
     };
   }
 
-  return { addGround, addBuildings, at, firstWall, roads: roads as readonly Road[] };
+  return { addGround, addBuildings, at, firstWall, get roads(): readonly Road[] { return streets.flatMap((tile) => tile.roads); } };
 }
 
 /** Sets the bits of every cell whose middle lies in a triangle. Positions are about the middle of the tile. */
