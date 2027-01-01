@@ -57,8 +57,8 @@ imported networks use the live model. `site.tar` holds the built page and the re
 The model predicts voltages; currents and powers are worked out from them. The street map comes from
 [OpenFreeMap](https://openfreemap.org), so your browser sends requests to `tiles.openfreemap.org`.
 
-The layers button on pages 2 to 4 switches to a 3D map. It draws any network along the streets of Noe Valley,
-San Francisco, for illustration, whatever its real place. The city is the page of
+Pages 2 to 4 open on a 3D map; the layers button switches to 2D. In 3D any network is drawn along the streets
+of Noe Valley, San Francisco, for illustration, whatever its real place. The city is the page of
 [Living World](https://github.com/fgonzales11/living-world) (MIT), with data of OpenStreetMap and Overture Maps.
 This Space serves it; for imagery, terrain and
 weather your browser may also send requests to `basemap.nationalmap.gov`, `imagery.nationalmap.gov`,
