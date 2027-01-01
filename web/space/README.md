@@ -40,11 +40,9 @@ groups have no location.
 | `.raw` | PSS/E power flow case |
 | `.dgs` | PowerFactory DGS export |
 | `.xml`, `.rdf` | CIM feeder (CIM100), or all files of a CGMES model together |
-| `.pkl`, `.pickle` | Network tables of 3PHUPFFM, multiconductor or SMART-DS |
 
-Your files are sent to this Space and read there. Scripts are read, not run, and pickles are opened with a
-reader that builds only tables and plain values. The files are deleted once they are read. The network
-stays in the server's memory until other imports replace it or the Space restarts, and only your browser
+Your files are sent to this Space and read there. Scripts are read, not run, and pickle files are
+refused. The files are deleted once they are read. The network stays in the server's memory until other imports replace it or the Space restarts, and only your browser
 knows its name. Up to 50 MB and 20,000 terminals (one per phase or neutral of a bus) are accepted. What the reader
 had to assume is listed under "Import notes".
 

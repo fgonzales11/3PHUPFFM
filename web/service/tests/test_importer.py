@@ -3,6 +3,7 @@ import io
 import json
 import os
 import pickle
+import re
 import zipfile
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from service.importer import ImportProblem
 from service.registry import FEEDERS, ROOT, Entry
 from service.scenario import run
 from service.topology import build_topology
-from threephupffm.physics import cci_solve, settle
+from threephupffm.physics import settle
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 HERE = Path(__file__).parent
@@ -75,8 +76,7 @@ def sources():
     cim = (FIXTURES / "cim" / "ieee13_2021.xml").read_bytes()
     return {".xml": cim, ".rdf": cim, ".m": (FIXTURES / "matpower" / "powercad_v1.m").read_bytes(), ".mat": mat.getvalue(),
             ".raw": (FIXTURES / "psse" / "case30.raw").read_bytes(), ".dgs": dgs_network().encode(),
-            ".dss": SCRIPT.encode(), ".pkl": (ROOT / "networks" / "getting_started_controls.pkl").read_bytes(),
-            ".pickle": FEEDERS["p3rhs1_1247--p3rdt1205"].path.read_bytes()}
+            ".dss": SCRIPT.encode()}
 
 
 @pytest.mark.parametrize("suffix", importer.SUFFIXES)
@@ -85,7 +85,7 @@ def test_every_type_becomes_a_result(suffix):
     assert about["label"] == "my net" and about["subset"] == importer.FORMATS[suffix]
     network = build_network(tables, "import-x")
     entry = Entry("import-x", about["label"], "Imported", about["subset"], None, "Longitude" in tables["bus_geo"])
-    assert entry.geographic == (suffix == ".pickle")
+    assert not entry.geographic
     t, r = build_topology(entry, network), run(MODEL, network, 1.0, 1.0)
     json.dumps([t, r], allow_nan=False)
     assert r["converged"] and t["totals"]["loads"] > 0 and len(r["flows"]["exact"]["amps"]) > 0
@@ -119,16 +119,10 @@ def test_other_xml_files_do_not_hide_a_network(tmp_path):
     assert choose(tmp_path, {"net.dss": SCRIPT, "settings.xml": "<a/>"}) == "net.dss"
 
 
-def test_a_bundled_network_survives_the_import():
-    name = "p3rhs1_1247--p3rdt1205"
-    tables, _ = importer.load(request({"a.pkl": FEEDERS[name].path.read_bytes()}))
-    from viewer_helpers import feeder, topology
-    f, g = build_network(tables, name).feeder, feeder(name)
-    a, b = (cci_solve(x, x.base_voltage(x.baseline_source), x.baseline_powers)[0] for x in (f, g))
-    assert np.allclose(a, b, atol=1e-9)
-    ours = build_topology(FEEDERS[name]._replace(path=None), build_network(tables, name))
-    assert [(x["x"], x["y"]) for x in ours["buses"]] == [(x["x"], x["y"]) for x in topology(name)["buses"]]
-    assert [x["path"] for x in ours["lines"]] == [x["path"] for x in topology(name)["lines"]]
+def test_the_page_offers_the_types_that_are_read():
+    page = (ROOT / "web" / "index.html").read_text()
+    offered = re.search(r'type="file"[^>]* accept="([^"]+)"', page)[1].split(",")
+    assert sorted(offered) == sorted([*importer.SUFFIXES, ".zip", ".csv", ".txt"])
 
 
 # ---- choosing the file ------------------------------------------------------------
@@ -207,6 +201,36 @@ def test_unusable_scripts_say_why():
             importer.load(request({"main.dss": text.encode()}))
 
 
+PICKLE = FEEDERS["ieee13"].path.read_bytes()
+
+
+def answer(folder, files):
+    """What the reading process says about the files, without starting one."""
+    folder.mkdir()
+    importer.unpack(request(files), folder)
+    return importer.main(folder, folder.parent / "out.pkl")
+
+
+@pytest.mark.parametrize("files", [
+    {"net.pkl": PICKLE}, {"net.pickle": PICKLE}, {"NET.PKL": PICKLE}, {"net.pkl": b""}, {"net.pkl": pickle.dumps({}, 0)},
+    {"net.zip": zipped({"a/net.pkl": PICKLE})}, {"net.zip": zipped({"a/net.dss": PICKLE})},
+    *({f"net{suffix}": PICKLE} for suffix in importer.SUFFIXES),
+    *({"net.m": pickle.dumps({}, protocol)} for protocol in range(2, 6))])
+def test_pickles_are_refused(tmp_path, files):
+    assert re.match(r"net\.\w+ is a pickle file, which cannot be imported\. These types can be imported: \.dss, ",
+                    answer(tmp_path / "work", files)["error"], re.I)
+    assert not (tmp_path / "out.pkl").exists()
+
+
+@pytest.mark.parametrize("suffix", importer.SUFFIXES)
+def test_pickles_without_a_mark_are_no_network_either(tmp_path, suffix):
+    assert "error" in answer(tmp_path / "work", {f"net{suffix}": pickle.dumps({"bus": 1}, 0)})
+
+
+def test_a_pickle_next_to_a_network_is_left_alone(tmp_path):
+    assert choose(tmp_path, {"net.dss": SCRIPT, "net.pkl": PICKLE, "old.raw": PICKLE}) == "net.dss"
+
+
 class Hostile:
     def __init__(self, marker):
         self.marker = marker
@@ -215,11 +239,15 @@ class Hostile:
         return os.system, (f"touch {self.marker}",)
 
 
-def test_pickles_cannot_run_code(tmp_path):
+@pytest.mark.parametrize("protocol", range(6))
+def test_pickles_cannot_run_code(tmp_path, protocol):
+    """Neither as an import nor in place of the file that the reading process hands over."""
     marker = tmp_path / "ran"
-    body = pickle.dumps({key: Hostile(marker) for key in ("bus", "line", "trafo1ph", "ext_grid_sequence")})
-    with pytest.raises(ImportProblem):
-        importer.load(request({"net.pkl": body}))
+    body = pickle.dumps({key: Hostile(marker) for key in ("bus", "line", "trafo1ph", "ext_grid_sequence")}, protocol)
+    for suffix in (".pkl", *importer.SUFFIXES):
+        assert "error" in answer(tmp_path / suffix[1:], {f"net{suffix}": body})
+    (tmp_path / "network.pkl").write_bytes(body)
+    importer.smartds.read_network(tmp_path / "network.pkl")
     assert not marker.exists()
 
 
