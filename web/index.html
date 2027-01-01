@@ -44,8 +44,7 @@
         <details class="import">
           <summary>Import network</summary>
           <p>
-            OpenDSS (.dss), MATPOWER (.m, .mat), PSS/E (.raw), PowerFactory (.dgs), CIM (.xml, .rdf) or a 3PHUPFFM pickle (.pkl),
-            up to 50 MB.
+            OpenDSS (.dss), MATPOWER (.m, .mat), PSS/E (.raw), PowerFactory (.dgs) or CIM (.xml, .rdf), up to 50 MB.
             If the model has several files, choose all of them, or a .zip of the folder.
           </p>
           <p>
@@ -53,7 +52,7 @@
             imports replace it or it restarts. The network leaves this list when you reload the page.
           </p>
           <button type="button">Choose files</button>
-          <input type="file" multiple hidden accept=".dss,.m,.mat,.raw,.dgs,.xml,.rdf,.pkl,.pickle,.zip,.csv,.txt" aria-label="Files of the network" />
+          <input type="file" multiple hidden accept=".dss,.m,.mat,.raw,.dgs,.xml,.rdf,.zip,.csv,.txt" aria-label="Files of the network" />
           <p role="status"></p>
         </details>
         <form class="filters">

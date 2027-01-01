@@ -45,6 +45,8 @@ def test_the_oldest_import_makes_room(server, monkeypatch):
 def test_what_cannot_be_imported_says_why(server, monkeypatch):
     status, answer = send(server, "POST", "/import", request({"a.csv": b"1,2"}))
     assert status == 422 and "No network among the files" in answer["error"]
+    status, answer = send(server, "POST", "/import", request({"a.pkl": b"1,2"}))
+    assert status == 422 and answer["error"].startswith("a.pkl is a pickle file, which cannot be imported")
     monkeypatch.setattr(service, "MAX_BYTES", 10)
     assert send(server, "POST", "/import", b"x" * 11)[0] == 413
     assert send(server, "POST", "/elsewhere", b"x")[0] == 404

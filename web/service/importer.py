@@ -36,9 +36,10 @@ MAX_TERMINALS = 20_000              # one per phase or neutral of a bus
 MAX_NOTES = 50
 SECONDS = 90
 FORMATS = {".dss": "OpenDSS", ".m": "MATPOWER", ".mat": "MATPOWER", ".raw": "PSS/E", ".dgs": "PowerFactory",
-           ".pkl": "Pickle", ".pickle": "Pickle", ".xml": "CIM", ".rdf": "CIM"}
+           ".xml": "CIM", ".rdf": "CIM"}
 SUFFIXES = tuple(FORMATS)
 CIM = (".xml", ".rdf")
+PICKLES = (".pkl", ".pickle")       # not imported: opening one can run code
 
 
 class ImportProblem(ValueError):
@@ -48,6 +49,8 @@ class ImportProblem(ValueError):
 # ---------------------------------------------------------------------------
 # Pickles
 # ---------------------------------------------------------------------------
+# Visitors cannot send any. The networks of the list are pickles, and so is the file in which the process
+# below hands over its tables; that process has read a stranger's files, so its answer is opened with care.
 # What pandas tables are made of. Pickles of older versions name the same things elsewhere.
 _NUMPY = {"dtype", "ndarray", "_reconstruct", "scalar", "_frombuffer"}
 _NUMPY_MODULES = {"numpy", *(f"numpy.{core}.{part}" for core in ("core", "_core") for part in ("multiarray", "numeric"))}
@@ -120,6 +123,14 @@ class SafeUnpickler(smartds.NetworkUnpickler, _Guard):
 
 
 smartds.NetworkUnpickler = SafeUnpickler      # used by read_network, and so by every pickle opened here
+
+
+def is_pickle(path: Path) -> bool:
+    """By its name, or by its first bytes if it was given another one. (Pickles of protocols 0 and 1 are plain
+    text without a mark; the readers of the other types refuse them like any text they do not know.)"""
+    with path.open("rb") as file:
+        start = file.read(2)
+    return path.suffix.lower() in PICKLES or len(start) == 2 and start[0] == 0x80 and 2 <= start[1] <= 5
 
 
 # ---------------------------------------------------------------------------
@@ -199,11 +210,12 @@ def _main_script(scripts: list[Path]) -> Path:
 
 def main_file(files: list[Path], folder: Path) -> Path:
     """The file that holds the network. One chosen next to an archive goes before those inside. For a CIM
-    model in several files it is the folder that holds them all."""
-    networks = [path for path in files if path.suffix.lower() in SUFFIXES]
+    model in several files it is the folder that holds them all. Pickles are never chosen."""
+    pickles = dict.fromkeys(path for path in files if is_pickle(path))
+    networks = [path for path in files if path.suffix.lower() in SUFFIXES and path not in pickles]
     if not networks:
-        raise ImportProblem(f"No network among the files. These types can be imported: {', '.join(SUFFIXES)}, or a .zip "
-                            "with them")
+        problem = f"{next(iter(pickles)).name} is a pickle file, which cannot be imported" if pickles else "No network among the files"
+        raise ImportProblem(f"{problem}. These types can be imported: {', '.join(SUFFIXES)}, or a .zip with them")
     others = [path for path in networks if path.suffix.lower() not in CIM]     # XML files also go along with these
     if not others:
         return networks[0] if len(networks) == 1 else Path(os.path.commonpath([path.parent for path in networks]))
@@ -227,15 +239,7 @@ def read(path: Path, folder: Path) -> tuple[dict, list[str]]:
         if path.suffix.lower() == ".dss":
             net = dss_reader.from_dss(path, folder)
         else:
-            try:
-                net = convert(path)
-                if path.suffix.lower() in (".pkl", ".pickle"):
-                    source = smartds.read_network(path)
-                    net.update({key: source[key] for key in ("bus_geo", "line_geo") if key in source})
-            except (AttributeError, KeyError, TypeError) as error:
-                if path.suffix.lower() not in (".pkl", ".pickle"):
-                    raise
-                raise ImportProblem(f"{path.name} does not hold the tables of a 3PHUPFFM network ({error})") from error
+            net = convert(path)
         notes = [str(item.message) for item in caught if issubclass(item.category, ConversionWarning)]
     if len(net["bus"]) > 2 * MAX_TERMINALS:
         raise ImportProblem(f"{path.name} is too large for this page, which takes {MAX_TERMINALS:,} terminals "
@@ -270,13 +274,10 @@ def complete(net: dict) -> dict:
 
 
 def place(net: dict) -> None:
-    """Give every bus a position in `bus_geo`: longitude and latitude if the file has them, x and y in
-    km scaled to `SIZE_KM` for other coordinates, and a drawing as a tree without any. A bus without
+    """Give every bus a position in `bus_geo`: longitude and latitude if the coordinates in the file look like
+    them, x and y in km scaled to `SIZE_KM` for others, and a drawing as a tree without any. A bus without
     coordinates is put at the nearest bus that has some."""
-    given = net.pop("bus_geo", None)
-    columns = next((c for c in (("Longitude", "Latitude"), ("x", "y")) if given is not None and set(c) <= set(given)), None)
-    if columns is None:
-        given, columns = net.get("bus_geodata"), ("x", "y")
+    given, columns = net.get("bus_geodata"), ("x", "y")
     buses = sorted({int(bus) for bus in net["bus"].index.get_level_values(0)})
     known = {}
     if isinstance(given, pd.DataFrame) and set(columns) <= set(given):
@@ -287,16 +288,14 @@ def place(net: dict) -> None:
     earth = False
     if len(known) < max(2, len(buses) // 10) or len(set(known.values())) < 2:
         known = _tree(net, near, buses)
-        net.pop("line_geo", None)
     else:
         x, y = np.array(list(known.values())).T
         # Feet, metres or pixels can also be small numbers; those of a feeder on Earth lie close together.
-        earth = columns[0] == "Longitude" or (abs(x).max() <= 180 and abs(y).max() <= 85 and max(np.ptp(x), np.ptp(y)) < 3
-                                              and min(abs(x).min(), abs(y).min()) > 1)
+        earth = (abs(x).max() <= 180 and abs(y).max() <= 85 and max(np.ptp(x), np.ptp(y)) < 3
+                 and min(abs(x).min(), abs(y).min()) > 1)
         if not earth:
             size = max(np.ptp(x), np.ptp(y)) / SIZE_KM
             known = {bus: ((a - x.min()) / size, (b - y.min()) / size) for bus, (a, b) in known.items()}
-            net.pop("line_geo", None)
         reached = list(known)
         for bus in reached:                                    # grows while it is read
             for other in near[bus]:
@@ -402,7 +401,7 @@ def main(folder: Path, target: Path) -> dict:
     try:
         path = main_file(collect(folder), folder)
         net, notes = read(path, folder)
-        smartds.export_network(net, target, keep=("bus_geo", "line_geo"))
+        smartds.export_network(net, target, keep=("bus_geo",))
         if len(notes) > MAX_NOTES:
             notes[MAX_NOTES:] = [f"And {len(notes) - MAX_NOTES} more."]
         return {"label": label(path, folder), "subset": "CIM" if path.is_dir() else FORMATS[path.suffix.lower()],
