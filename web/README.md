@@ -57,9 +57,11 @@ commands. Keep `film.mp4` below 25 MiB, the most that Cloudflare takes for one f
 
 ## The 3D basemap
 
-The layers button at the bottom left of pages 2 to 4 offers 2D, or 3D for the
-Living Places city of San Francisco, with its own daylight, night and weather.
-The city is loaded once, when 3D is first chosen, and pages 2 to 4 share it.
+Pages 2 to 4 open on the Living Places city of San Francisco in 3D, with its own
+daylight, night and weather. The camera looks across the city, 20 degrees down
+from the horizon, from where it sees the whole network, and **Reset view** brings
+it back there. The layers button at the bottom left offers 2D instead. The city is
+loaded once, when one of these pages is first opened, and they share it.
 
 In 3D every network is drawn around Noe Valley, for illustration: poles at the
 kerb with overhead lines along the streets, and loads on the sides of the

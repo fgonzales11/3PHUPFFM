@@ -2,10 +2,11 @@ import type { Topology } from "../../shared/types.ts";
 import type { Item } from "../format.ts";
 import { itemList } from "../itemList.ts";
 import type { Store } from "../store.ts";
-import { type Engine, findClasses, type LivingWindow, type Pose } from "./frame.ts";
+import { type Engine, findClasses, type LivingWindow } from "./frame.ts";
 import { createGround } from "./ground.ts";
 import { group, layOut, reachOf } from "./layout.ts";
 import { build, type Model, paint } from "./model.ts";
+import { AZIMUTH, overlook, TILT } from "./overlook.ts";
 import { createScene, type Scene } from "./scene.ts";
 import { findSpots } from "./streets.ts";
 
@@ -49,7 +50,6 @@ export function createLiving(container: HTMLElement, store: Store) {
   let wanted: Topology | null = null;
   let painted: unknown[] = [];
   let selected: { items: Item[]; at: [number, number, number] } | null = null;
-  let home: Pose | null = null;
   const ground = createGround(), loaded = new Map<string, Promise<void>>();
 
   const say = (text: string) => {
@@ -80,7 +80,7 @@ export function createLiving(container: HTMLElement, store: Store) {
       // Private mode: the page then shows its marks for cameras.
     }
     const query = new URLSearchParams({ at: `${CITY.lat},${CITY.lon},${CITY.half}`, name: CITY.name });
-    frame.src = `${PAGE}?${query}#${[CENTRE.x, CENTRE.z, 1100, 25, 42].map(Math.round).join(",")}`;
+    frame.src = `${PAGE}?${query}#${[CENTRE.x, CENTRE.z, 1100, AZIMUTH, TILT].map(Math.round).join(",")}`;
     frame.addEventListener("load", () => void attach(mine));
   }
 
@@ -171,8 +171,7 @@ export function createLiving(container: HTMLElement, store: Store) {
       const model = build(topology, layout, spots, (x, z) => engine.city.height(x, z));
       scene.show(model);
       drawn = { topology, model };
-      home = poseFor(model);
-      engine.rig.flyTo(home, 1.2);
+      reset(1.2);
       say("");
     } catch (error) {
       if (isOld()) return;
@@ -181,9 +180,13 @@ export function createLiving(container: HTMLElement, store: Store) {
     }
   }
 
-  function poseFor({ marks }: Model): Pose {
-    const far = marks.reduce((sum, { at }) => Math.max(sum, Math.abs(at[0] - CENTRE.x), Math.abs(at[2] - CENTRE.z)), 120);
-    return { ...CENTRE, dist: Math.min(8000, Math.max(600, far * 3.2)), az: 25, tilt: 42 };
+  /** Overlooks the whole network, in the size that the map has now. */
+  function reset(seconds?: number) {
+    if (!living || !drawn) return;
+    const { rig, city } = living.engine;
+    const points = drawn.model.marks.map(({ at }) => at);
+    const aspect = container.clientWidth / Math.max(1, container.clientHeight);
+    rig.flyTo(overlook(points, rig.cam.projectionMatrix.elements[5]!, aspect, (x, z) => city.height(x, z)), seconds);
   }
 
   const isShown = () => store.state.basemap === "3d" && ["model", "flow", "controls"].includes(store.state.step);
@@ -283,5 +286,5 @@ export function createLiving(container: HTMLElement, store: Store) {
   }
 
   store.subscribe(draw);
-  return { reset: () => home && living?.engine.rig.flyTo(home) };
+  return { reset: () => reset() };
 }

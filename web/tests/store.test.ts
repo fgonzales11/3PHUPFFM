@@ -170,8 +170,7 @@ test("step and phase change without a request", async () => {
 
 test("the basemap stays when the step and the network change, until there is a problem with it", async () => {
   const { store } = await ready();
-  expect(store.state.basemap).toBe("2d");
-  store.setBasemap("3d");
+  expect(store.state.basemap).toBe("3d");
   store.setStep("controls");
   store.selectFeeder(OTHER);
   await settle();

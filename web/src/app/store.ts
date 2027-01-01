@@ -33,7 +33,7 @@ const SLOW_MS = 2000;
 
 export function createStore(fetcher: typeof fetch, imports?: Pick<Imports, "find" | "renew">) {
   const state: State = {
-    feeder: "", topology: null, result: null, ...values(PRESETS.base), step: "overview", phase: "worst", basemap: "2d", basemapProblem: "", settled: false, status: "loading",
+    feeder: "", topology: null, result: null, ...values(PRESETS.base), step: "overview", phase: "worst", basemap: "3d", basemapProblem: "", settled: false, status: "loading",
   };
   const listeners = new Set<() => void>();
   let current = new AbortController();
