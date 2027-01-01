@@ -2,7 +2,9 @@ import { type GeoJSONSource, type LngLatLike, Map as MapLibreMap, NavigationCont
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Topology } from "../shared/types.ts";
-import { describeItem, type Item } from "./format.ts";
+import { COLOURS, CONTROL_COLOURS, VOLTAGE_SCALE } from "./colours.ts";
+import type { Item } from "./format.ts";
+import { itemList } from "./itemList.ts";
 import { bounds, itemsAt, KM, toFeatures, type Features } from "./layers.ts";
 import type { Store } from "./store.ts";
 import { surroundings } from "./surroundings.ts";
@@ -12,13 +14,6 @@ setWorkerUrl(workerUrl);
 const STREETS = "https://tiles.openfreemap.org/styles/positron";
 const PLAIN: StyleSpecification = {
   version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#f2f3f0" } }] };
-
-export const COLOURS = {
-  load: "#D55E00", pv: "#E69F00", transformer: "#56B4E9", regulator: "#CC79A7", bank: "#009E73", source: "#000000",
-};
-export const VOLTAGE_SCALE = [
-  [0.9, "#2166AC"], [0.95, "#67A9CF"], [1.0, "#BDBDBD"], [1.05, "#EF8A62"], [1.1, "#B2182B"],
-] as const;
 
 const flag = (name: string): ExpressionSpecification => ["boolean", ["get", name], false];
 const hasValue: ExpressionSpecification = ["has", "value"];
@@ -81,24 +76,12 @@ export function createMap(container: HTMLElement, store: Store) {
   });
 
   function open(topology: Topology, items: Item[], position: LngLatLike) {
-    popup.setLngLat(position).setDOMContent(content(topology, items)).addTo(map);
+    popup.setLngLat(position).setDOMContent(itemList(topology, items, store.state)).addTo(map);
     selected = items;           // after `addTo`, which first closes an open popup
   }
   for (const layer of ["controls", "devices", "buses", "lines"]) {
     map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
     map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
-  }
-
-  function content(topology: Topology, items: Item[]): HTMLElement {
-    const list = document.createElement("ul");
-    list.className = "items";
-    for (const item of items) {
-      const { title, detail } = describeItem(topology, item, store.state.result, store.state.step);
-      const row = list.appendChild(document.createElement("li"));
-      row.appendChild(document.createElement("strong")).textContent = title;
-      row.appendChild(document.createElement("span")).textContent = detail;
-    }
-    return list;
   }
 
   function draw() {
@@ -140,12 +123,12 @@ export function createMap(container: HTMLElement, store: Store) {
   }
 
   store.subscribe(() => {
-    const { topology, step } = store.state;
+    const { topology, step, basemap } = store.state;
     if (topology !== shown) {
       shown = topology;
       popup.remove();
     }
-    if (step === "list" || step === "results") return;          // the map is hidden and has no size
+    if (step === "list" || step === "results" || basemap === "3d") return;          // the map is hidden
     if (topology && topology !== fitted) {
       fitted = topology;
       map.resize();             // the texts above the map have just changed its height
@@ -153,7 +136,7 @@ export function createMap(container: HTMLElement, store: Store) {
       void setBasemap(topology);
     }
     draw();
-    if (selected && topology) popup.setDOMContent(content(topology, selected));
+    if (selected && topology) popup.setDOMContent(itemList(topology, selected, store.state));
   });
   return map;
 }
@@ -220,7 +203,7 @@ function addLayers(map: MapLibreMap) {
       ...symbols,
       "circle-radius": zoomed(9),
       "circle-opacity": ["case", ["any", ["get", "changed"], ["==", ["get", "kind"], "source"]], 1, 0],
-      "circle-stroke-color": kind(COLOURS, "#7A7A7A"),
+      "circle-stroke-color": kind(CONTROL_COLOURS, "#7A7A7A"),
       "circle-stroke-width": 3,
     },
   });

@@ -4,7 +4,9 @@ import "@fontsource/barlow/latin-600.css";
 import "./styles.css";
 import { isImport, MAX_LOAD, MAX_SOLAR, PRESETS, presetOf, STEP, toStep, type PresetKey } from "../shared/scenario.ts";
 import { notices, summary, tiles, voltageTitle } from "./format.ts";
-import { COLOURS, createMap, VOLTAGE_SCALE } from "./map.ts";
+import { COLOURS, CONTROL_COLOURS, VOLTAGE_SCALE } from "./colours.ts";
+import { createLiving } from "./living/view.ts";
+import { createMap } from "./map.ts";
 import { createCombobox } from "./combobox.ts";
 import { createImports } from "./imports.ts";
 import { createList } from "./list.ts";
@@ -54,6 +56,27 @@ phase.addEventListener("change", () => {
   store.setPhase(value === "worst" ? value : (Number(value) as Phase));
 });
 
+const basemap = get("basemap"), basemapButton = get("basemap-button"), basemaps = get("basemaps"), resetView = get("reset-view");
+const openBasemaps = (open: boolean) => {
+  basemaps.hidden = !open;
+  basemapButton.setAttribute("aria-expanded", String(open));
+};
+basemapButton.addEventListener("click", () => openBasemaps(basemaps.hidden === true));
+basemaps.addEventListener("change", (event) => store.setBasemap((event.target as HTMLInputElement).value as "2d" | "3d"));
+basemaps.addEventListener("click", (event) => {
+  if (!(event.target instanceof HTMLInputElement)) return;       // a click on a label comes again as one on its button
+  openBasemaps(false);
+  basemapButton.focus({ preventScroll: true });
+});
+basemap.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || basemaps.hidden) return;
+  openBasemaps(false);
+  basemapButton.focus();
+});
+document.addEventListener("pointerdown", (event) => basemap.contains(event.target as Node) || openBasemaps(false), true);
+window.addEventListener("blur", () => openBasemaps(false));       // a click on the 3D map, which is a page of its own
+resetView.addEventListener("click", () => living.reset());
+
 function element(tag: string, text: string, className = "") {
   const created = document.createElement(tag);
   created.textContent = text;
@@ -66,6 +89,10 @@ function render() {
   document.body.dataset.step = step;
   if (step !== "overview") film.pause();
   document.body.dataset.status = state.status;
+  document.body.dataset.basemap = state.basemap;
+  basemap.querySelector<HTMLInputElement>(`[value="${state.basemap}"]`)!.checked = true;
+  basemapButton.title = `Basemap: ${state.basemap.toUpperCase()}`;
+  resetView.hidden = state.basemap === "2d";
   dataset.set(imports.networks().find((entry) => entry.name === state.feeder) ?? null);
   scenario.value = presetOf(state) ?? "";
   custom.hidden = presetOf(state) !== null;
@@ -128,9 +155,9 @@ function drawLegend() {
     const scale = element("div", "", "scale");
     scale.appendChild(element("span", voltageTitle(result, step)));
     const bar = scale.appendChild(element("i", ""));
-    bar.style.background = `linear-gradient(90deg, ${VOLTAGE_SCALE.map(([, colour]) => colour).join(", ")})`;
+    bar.style.background = `linear-gradient(90deg, ${VOLTAGE_SCALE.map(([value, colour]) => `${colour} ${((value - 0.9) / 0.2) * 100}%`).join(", ")})`;
     const ticks = scale.appendChild(element("div", ""));
-    for (const [value] of VOLTAGE_SCALE) ticks.appendChild(element("span", value.toFixed(2)));
+    for (const value of [0.9, 0.95, 1, 1.05, 1.1]) ticks.appendChild(element("span", value.toFixed(2)));
     parts.push(scale);
     entry("Outside 0.95 to 1.05", "#111111", "ring");
     entry("No voltage on this phase", "#6B7A80", "thin ring");
@@ -144,7 +171,7 @@ function drawLegend() {
   }
   if (step === "controls") {
     if (totals.regulators) entry("Regulator", COLOURS.regulator, "ring");
-    if (totals.banks) entry("Capacitor bank", COLOURS.bank, "ring");
+    if (totals.banks) entry("Capacitor bank", CONTROL_COLOURS.bank, "ring");
     if (totals.regulators + totals.banks) entry("Filled: moved", "#40525A");
   }
   entry("Source", COLOURS.source);
@@ -153,5 +180,6 @@ function drawLegend() {
 
 store.subscribe(render);
 createMap(get("map"), store);
+const living = createLiving(get("living"), store);
 store.selectFeeder(FIRST);
 void list.load((input, init) => fetch(input, init));

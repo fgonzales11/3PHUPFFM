@@ -4,7 +4,8 @@ import type { State } from "../src/app/store.ts";
 import { bus, diverged, FEEDER, result, topology } from "./fixtures.ts";
 
 const state = (change: Partial<State> = {}): State => ({
-  feeder: FEEDER, topology: topology(), result: result(), load: 1, solar: 1, step: "model", phase: "worst", settled: false, status: "ready", ...change,
+  feeder: FEEDER, topology: topology(), result: result(), load: 1, solar: 1, step: "model", phase: "worst", settled: false, status: "ready",
+  basemap: "2d", basemapProblem: "", ...change,
 });
 const values = (s: State) => Object.fromEntries(tiles(s).map((tile) => [tile.label, tile.value]));
 const SMARTDS = "SMART-DS is a synthetic dataset placed on real streets. It is not a utility's network.";
@@ -102,6 +103,13 @@ describe("notices", () => {
     expect(notices(state())).toEqual([SMARTDS]);
     expect(notices(state({ topology: topology({ geographic: false }) }))).toEqual([
       "Synthetic feeder without a real location. The streets and buildings are invented, for context only."]);
+  });
+  test("the 3D map is an illustration, and a reason for going back to 2D comes first", () => {
+    const streets = expect.stringContaining("Noe Valley, San Francisco");
+    expect(notices(state({ basemap: "3d" }))).toEqual([streets]);
+    expect(notices(state({ basemap: "3d", step: "flow", result: result({ vm: [1, 1, 1, 1, 1, 1] }) }))).not.toContainEqual(streets);
+    expect(notices(state({ basemap: "3d", feeder: "ieee9500", topology: topology({ geographic: false }) }))).toEqual([streets, "Published IEEE test feeder."]);
+    expect(notices(state({ basemapProblem: "No 3D here." }))).toEqual(["No 3D here.", SMARTDS]);
   });
   test("an IEEE test feeder", () => {
     const ieee = (pv: number) => notices(state({ feeder: "ieee9500", topology: topology({ geographic: false, totals: { ...topology().totals, pv } }) }));

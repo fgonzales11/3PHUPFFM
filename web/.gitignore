@@ -4,3 +4,5 @@ dist/
 .wrangler/
 /public/feeders/
 /.space/
+/public/living/
+/public/.living-*/

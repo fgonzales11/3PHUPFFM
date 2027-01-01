@@ -16,6 +16,10 @@ export interface State {
   solar: number;
   step: Step;
   phase: Phase;
+  /** What the network is drawn on. Both maps are kept while the other shows. */
+  basemap: "2d" | "3d";
+  /** Why the 3D map closed by itself. */
+  basemapProblem: string;
   /** On the results page: after the controls have acted, instead of as saved. */
   settled: boolean;
   /** Of the live model, or "missing" when the files of a feeder cannot be loaded. */
@@ -29,7 +33,7 @@ const SLOW_MS = 2000;
 
 export function createStore(fetcher: typeof fetch, imports?: Pick<Imports, "find" | "renew">) {
   const state: State = {
-    feeder: "", topology: null, result: null, ...values(PRESETS.base), step: "overview", phase: "worst", settled: false, status: "loading",
+    feeder: "", topology: null, result: null, ...values(PRESETS.base), step: "overview", phase: "worst", basemap: "3d", basemapProblem: "", settled: false, status: "loading",
   };
   const listeners = new Set<() => void>();
   let current = new AbortController();
@@ -127,6 +131,7 @@ export function createStore(fetcher: typeof fetch, imports?: Pick<Imports, "find
 
     setStep: (step: Step) => update({ step }),
     setPhase: (phase: Phase) => update({ phase }),
+    setBasemap: (basemap: State["basemap"], basemapProblem = "") => update({ basemap, basemapProblem }),
     setSettled: (settled: boolean) => update({ settled }),
   };
 }

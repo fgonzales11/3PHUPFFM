@@ -49,7 +49,8 @@ export function toFeatures(topology: Topology, result: ScenarioResult | null, st
   return { lines: collection(lines), buses: collection(buses), devices: collection(devices) };
 }
 
-function movedControls({ devices }: Topology, result: ScenarioResult | null): Set<Device> {
+/** Regulators and banks that are not where they started. */
+export function movedControls({ devices }: Topology, result: ScenarioResult | null): Set<Device> {
   if (!result) return new Set();
   const { taps, banks } = result.controls;
   const changed = (list: { before: unknown; after: unknown }[], kind: Device["kind"]) =>

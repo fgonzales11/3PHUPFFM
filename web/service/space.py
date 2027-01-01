@@ -25,7 +25,7 @@ STEP = 0.05
 _WAITING = 4
 _KEPT = 300          # answers held in memory, compressed
 _RANGE = re.compile(r"bytes=([0-9]{0,15})-([0-9]{0,15})")
-_EMBEDDED = "frame-ancestors https://huggingface.co https://*.hf.space"
+_EMBEDDERS = "https://huggingface.co https://*.hf.space"
 
 
 class File(NamedTuple):
@@ -36,8 +36,8 @@ class File(NamedTuple):
 
 
 def read_site(path):
-    """The files by address, and the headers that `_headers` asks for on all of them."""
-    files, headers = {}, []
+    """The files by address, and the rules of `_headers`."""
+    files, rules = {}, []
     with tarfile.open(path) as archive:
         for member in archive:
             if not member.isfile():
@@ -47,13 +47,36 @@ def read_site(path):
             name = name.removesuffix(".gz")
             if name == "_headers":
                 lines = (gzip.decompress(body) if packed else body).decode().splitlines()
-                headers = [tuple(line.strip().split(": ", 1)) for line in lines if line.startswith("  ")]
+                rules = _read_rules(lines)
                 continue
             kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
             files[f"/{name}"] = File(kind, body, packed, f'"{hashlib.sha256(body).hexdigest()[:20]}"')
     files["/"] = files.pop("/index.html")
-    # Hugging Face shows a Space inside its own page.
-    return files, [(key, value.replace("frame-ancestors 'none'", _EMBEDDED)) for key, value in headers]
+    return files, rules
+
+
+def _read_rules(lines):
+    """Pairs of the start of an address and its headers; None for a header that is taken away."""
+    rules = []
+    for line in lines:
+        if line.startswith("/"):
+            rules.append((line.strip().removesuffix("*"), []))
+        elif line.startswith("  ! "):
+            rules[-1][1].append((line[4:].strip(), None))
+        elif line.startswith("  "):
+            key, value = line.strip().split(": ", 1)
+            # Hugging Face shows a Space inside its own page.
+            value = value.replace("frame-ancestors 'none'", f"frame-ancestors {_EMBEDDERS}")
+            rules[-1][1].append((key, value.replace("frame-ancestors 'self'", f"frame-ancestors 'self' {_EMBEDDERS}")))
+    return rules
+
+
+def _headers_of(rules, address):
+    found = {}
+    for start, headers in rules:
+        for key, value in headers if address.startswith(start) else ():
+            found.pop(key, None) if value is None else found.__setitem__(key, value)
+    return list(found.items())
 
 
 class Busy(Exception):
@@ -117,11 +140,11 @@ class SpaceHandler(Handler):
         file = self.server.files.get(address.path)
         if file is None:
             return self.send_json(404, {"error": "Not found"})
-        headers = [*self.server.headers, ("ETag", file.tag), ("Vary", "Accept-Encoding"), (
-            "Cache-Control", "public, max-age=31536000, immutable" if address.path.startswith("/assets/") else "no-cache")]
+        headers = [*_headers_of(self.server.headers, address.path), ("ETag", file.tag), ("Vary", "Accept-Encoding"), (
+            "Cache-Control", "public, max-age=31536000, immutable" if address.path.startswith(("/assets/", "/living/assets/")) else "no-cache")]
         if self.headers.get("If-None-Match", "").removeprefix("W/") == file.tag:
             return self.send_body(304, file.kind, b"", headers)
-        if not file.packed:                 # players ask for parts of a film; Safari plays nothing without them
+        if not file.packed:                 # of a film, without which Safari plays nothing, and of the 3D map's tiles
             headers.append(("Accept-Ranges", "bytes"))
             current = self.command == "GET" and self.headers.get("If-Range", file.tag) == file.tag
             if current and (part := _part(self.headers.get("Range", ""), size := len(file.body))):

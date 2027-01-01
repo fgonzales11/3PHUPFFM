@@ -97,7 +97,19 @@
       <details id="import-notes" hidden><summary></summary><ul></ul></details>
       <section id="map-area" aria-label="Map of the feeder">
         <div id="map"></div>
+        <div id="living"></div>
         <div id="legend"></div>
+        <div id="basemap">
+          <button type="button" id="basemap-button" aria-label="Basemap" aria-expanded="false" aria-controls="basemaps">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 8 12 13l9.5-5zM2.5 12 12 17l9.5-5M2.5 16 12 21l9.5-5" /></svg>
+          </button>
+          <fieldset id="basemaps" hidden>
+            <legend>Basemap</legend>
+            <label><input type="radio" name="basemap" value="2d" />2D</label>
+            <label><input type="radio" name="basemap" value="3d" checked />3D</label>
+          </fieldset>
+          <button type="button" id="reset-view">Reset view</button>
+        </div>
       </section>
       <section id="results" aria-label="Results">
         <div role="tablist" aria-label="Elements"></div>

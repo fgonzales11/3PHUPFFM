@@ -55,6 +55,31 @@ The page opens on it. `src/app/overview/` holds a compact copy for the web, its 
 picture shown before it plays. They are made from the film in [`video/`](../video/README.md); its README has the
 commands. Keep `film.mp4` below 25 MiB, the most that Cloudflare takes for one file.
 
+## The 3D basemap
+
+Pages 2 to 4 open on the Living Places city of San Francisco in 3D, with its own
+daylight, night and weather. The camera looks across the city, 20 degrees down
+from the horizon, from where it sees the whole network, and **Reset view** brings
+it back there. The layers button at the bottom left offers 2D instead. The city is
+loaded once, when one of these pages is first opened, and they share it.
+
+In 3D every network is drawn around Noe Valley, for illustration: poles at the
+kerb with overhead lines along the streets, and loads on the sides of the
+buildings. The wires are silver. On pages 3 and 4 the buses, and the secondary
+runs and drops from them to the loads, glow in the colours of the voltage scale:
+yellow is low, green good and red high, as on the 2D map.
+Distances are not to scale; the real places of SMART-DS feeders are
+on the 2D map. `src/app/living/` reads the streets and buildings from the city's
+own tiles and lays the network out on them.
+
+`npm run living` puts the city in `web/public/living/` (32 MB, which git
+ignores). It needs the built page, by default from
+`../spatial_intelligence/apps/pge/living`, and for other places than those of
+`living.json` that have tiles already, a checkout of `../living-world`. Without
+it the page works with the 2D map only. Visitors' browsers ask `api.open-meteo.com`
+for the weather, `basemap.nationalmap.gov` and `imagery.nationalmap.gov` for
+pictures from above, and `tiles.mapterhorn.com` for heights outside the city.
+
 ## Run it locally
 
 You need Docker (running), Node.js 22.19 or later, and Python 3.11 to 3.13. No
@@ -66,6 +91,7 @@ model/.venv/bin/python -m pip install '.[test]'
 cd web
 npm install
 npm run data
+npm run living     # optional: the 3D basemap
 npm run dev
 ```
 
@@ -151,7 +177,8 @@ of December 2026.
 ## Deploy to a Hugging Face Space
 
 `service/space.py` serves the page and the model in one process, without
-Cloudflare. After `npm run data`, build the files of a Docker Space (about 84 MB)
+Cloudflare. After `npm run data`, build the files of a Docker Space (about 116 MB
+with the 3D basemap)
 and try them:
 
 ```sh
