@@ -135,12 +135,14 @@ export function notices(state: State): string[] {
     loading: null,
   }[status];
   const list = live ? [live] : [];
+  if (state.basemapProblem) list.push(state.basemapProblem);
   if (!topology || !result) return list;
   if (step === "overview" || step === "list") return list;
   if (step === "model") {
-    if (isImport(state.feeder)) return [...list, ...importNotices(topology)];
-    if (IEEE.has(state.feeder)) return [...list, ...ieeeNotices(topology)];
-    list.push(topology.geographic
+    if (state.basemap === "3d") list.push(IN_THE_CITY);
+    if (isImport(state.feeder)) return [...list, ...importNotices(topology, state.basemap)];
+    if (IEEE.has(state.feeder)) return [...list, ...ieeeNotices(topology, state.basemap)];
+    if (state.basemap === "2d") list.push(topology.geographic
       ? "SMART-DS is a synthetic dataset placed on real streets. It is not a utility's network."
       : "Synthetic feeder without a real location. The streets and buildings are invented, for context only.");
     return list;
@@ -153,17 +155,21 @@ export function notices(state: State): string[] {
 const IEEE = new Set(FEEDERS.filter((feeder) => feeder.subset === "IEEE test feeders").map((feeder) => feeder.name));
 const ALL_PV = "Every generator is listed as PV and follows the solar slider.";
 
-function ieeeNotices({ totals }: Topology): string[] {
+/** On the 3D map every network stands in the same place. */
+const IN_THE_CITY =
+  "Drawn along the streets of Noe Valley, San Francisco, for illustration. The network is not there, and distances are not to scale.";
+
+function ieeeNotices({ totals }: Topology, basemap: State["basemap"]): string[] {
   return [
-    "Published IEEE test feeder without a real location. The streets and buildings are invented, for context only.",
+    basemap === "3d" ? "Published IEEE test feeder." : "Published IEEE test feeder without a real location. The streets and buildings are invented, for context only.",
     ...(totals.pv ? [ALL_PV] : []),
   ];
 }
 
-function importNotices({ geographic, totals }: Topology): string[] {
+function importNotices({ geographic, totals }: Topology, basemap: State["basemap"]): string[] {
   return [
     "3PHUPFFM can be less accurate on networks unlike those it was trained on. The Results page shows the difference from the exact solver.",
-    ...(geographic ? [] : ["The file gives no longitude and latitude, so the map is not to scale."]),
+    ...(geographic || basemap === "3d" ? [] : ["The file gives no longitude and latitude, so the map is not to scale."]),
     ...(totals.pv ? [ALL_PV] : []),
   ];
 }

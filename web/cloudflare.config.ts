@@ -16,7 +16,7 @@ export default defineConfig({
     entrypoint,
     compatibilityDate: "2026-12-30",
     observability: { enabled: true },
-    assets: { runWorkerFirst: ["/api/*", "/assets/*.mp4"] },
+    assets: { runWorkerFirst: ["/api/*", "/assets/*.mp4", "/living/tiles/*"] },
     cache: { enabled: true },
     env: {
       ASSETS: bindings.assets(),

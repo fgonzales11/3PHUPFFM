@@ -15,8 +15,10 @@ from service.space import Busy, Queue, make_space
 
 SMALL = "p3rhs1_1247--p3rdt1205"
 FILES = {"index.html.gz": b"<h1>page</h1>", "assets/app-1.js.gz": b"let a", "assets/font.woff2": b"\0font",
-         "assets/film.mp4": b"0123456789",
-         "feeders/index.json.gz": b"{}", "_headers.gz": b"/*\n  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'\n  X-Content-Type-Options: nosniff\n"}
+         "assets/film.mp4": b"0123456789", "feeders/index.json.gz": b"{}",
+         "living/index.html.gz": b"<p>city</p>", "living/tiles/sf.pmtiles": b"0123456789",
+         "_headers.gz": b"/*\n  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'\n  X-Content-Type-Options: nosniff\n\n"
+                        b"/living/*\n  ! Content-Security-Policy\n  Content-Security-Policy: img-src *; frame-ancestors 'self'\n"}
 
 
 @pytest.fixture(scope="module")
@@ -79,6 +81,23 @@ def test_when_a_film_is_sent_whole(space):
         assert answer.status == 416 and body == b"" and answer.headers["Content-Range"] == "bytes */10"
     answer, body = send(space, "GET", "/assets/app-1.js", Range="bytes=0-1", Accept_Encoding="gzip")
     assert answer.status == 200 and gzip.decompress(body) == b"let a" and answer.headers["Accept-Ranges"] is None
+
+
+def test_the_3d_map_has_its_own_policy(space):
+    answer, body = send(space, "GET", "/living/index.html?at=1,2")
+    assert body == b"<p>city</p>" and answer.headers["X-Content-Type-Options"] == "nosniff"
+    assert answer.headers.get_all("Content-Security-Policy") == [
+        "img-src *; frame-ancestors 'self' https://huggingface.co https://*.hf.space"]
+
+
+@pytest.mark.parametrize("asked, status, body, place", [
+    ("bytes=2-4", 206, b"234", "bytes 2-4/10"), ("bytes=7-", 206, b"789", "bytes 7-9/10"), ("bytes=-2", 206, b"89", "bytes 8-9/10"),
+    ("bytes=8-99", 206, b"89", "bytes 8-9/10"), ("bytes=10-", 416, b"", "bytes */10"), ("bytes=-0", 416, b"", "bytes */10"),
+    ("bytes=4-2", 200, b"0123456789", None), ("bytes=-", 200, b"0123456789", None), ("lines=1-2", 200, b"0123456789", None)])
+def test_parts_of_a_map_file(space, asked, status, body, place):
+    answer, got = send(space, "GET", "/living/tiles/sf.pmtiles", Range=asked)
+    assert (answer.status, got, answer.headers["Content-Range"]) == (status, body, place)
+    assert answer.headers["Accept-Ranges"] == "bytes"
 
 
 @pytest.mark.parametrize("path", ["/_headers", "/../server.py", "/%2e%2e/etc/passwd", "/feeders", "/health", f"/scenario/{SMALL}/1.00/1.00"])

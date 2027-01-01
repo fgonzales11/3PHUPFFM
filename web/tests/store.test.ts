@@ -167,3 +167,17 @@ test("step and phase change without a request", async () => {
   expect(changes).toHaveBeenCalledTimes(2);
   expect(vi.mocked(fetcher).mock.calls).toHaveLength(before);
 });
+
+test("the basemap stays when the step and the network change, until there is a problem with it", async () => {
+  const { store } = await ready();
+  expect(store.state.basemap).toBe("2d");
+  store.setBasemap("3d");
+  store.setStep("controls");
+  store.selectFeeder(OTHER);
+  await settle();
+  expect(store.state).toMatchObject({ basemap: "3d", basemapProblem: "", feeder: OTHER });
+  store.setBasemap("2d", "No 3D here.");
+  expect(store.state).toMatchObject({ basemap: "2d", basemapProblem: "No 3D here." });
+  store.setBasemap("3d");
+  expect(store.state.basemapProblem).toBe("");
+});

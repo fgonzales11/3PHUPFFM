@@ -2,6 +2,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { handleApi } from "./api.ts";
 import { sendPart } from "./film.ts";
 import { createQueue } from "./queue.ts";
+import { handleTiles } from "./tiles.ts";
 
 const PORT = 8080;
 const START_LIMIT_MS = 60_000;
@@ -16,7 +17,9 @@ const MAX_WAITING = 4;
 /** The gateway: checks and limits every request, and is itself never cached. */
 export default {
   async fetch(request, env, ctx) {
-    if (!new URL(request.url).pathname.startsWith("/api/")) return sendPart(request, await env.ASSETS.fetch(request));
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/living/")) return handleTiles(request, (file) => env.ASSETS.fetch(file));
+    if (!pathname.startsWith("/api/")) return sendPart(request, await env.ASSETS.fetch(request));
     return handleApi(request, {
       allow: async (key) => (await env.LIMITER.limit({ key })).success,
       compute: (path, body) => body === undefined

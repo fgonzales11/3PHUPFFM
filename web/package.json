@@ -7,6 +7,7 @@
   },
   "scripts": {
     "data": "cd .. && PYTHONPATH=model:web model/.venv/bin/python -m service.build_static",
+    "living": "node tools/living.mjs",
     "dev": "cf dev",
     "build": "cf build",
     "space": "vite build --config space/vite.config.ts && cd .. && PYTHONPATH=model:web model/.venv/bin/python -m service.build_space",
